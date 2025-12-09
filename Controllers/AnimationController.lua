@@ -8,7 +8,7 @@ local AnimationClass = require(Classes:WaitForChild("AnimationClass"))
 local Knit = require(Packages:WaitForChild("knit"))
 local Signal = require(Packages:WaitForChild("signal"))
 
-local ATTACK_ANIM_ID = 90411164465629
+local ATTACK_ANIM_ID = 125184230490742
 
 local NOT_URL = false
 

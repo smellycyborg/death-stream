@@ -36,12 +36,10 @@ return function(part, maxDistance)
         end
 
         distanceBetweenCharacter = (rootPart.Position - objectPosition).Magnitude
-        if distanceBetweenCharacter > maxDistance then
-            -- if errorMessage then
-            --     warn(errorMessage, 3)
-            -- end
+        if distanceBetweenCharacter > maxDistance and distanceBetweenCharacter < math.huge then
             continue
         end
+        
         local characterLookDirection = rootPart.CFrame.LookVector.Unit
         local otherCharacterDirection = (rootPart.Position - objectPosition).Unit
         local dotProduct = characterLookDirection:Dot(otherCharacterDirection)

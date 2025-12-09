@@ -1,3 +1,4 @@
+local BadgeService = game:GetService("BadgeService")
 local HttpService = game:GetService("HttpService")
 local MessagingService = game:GetService("MessagingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,6 +12,12 @@ local Knit = require(Packages.knit)
 
 local BAG_ITEMS = 100
 
+local badgeIds = {
+    EvilMonkey = 4091692127677597,
+    Indian = 1461023573175309,
+    EvilGirl = 3130078072931829,
+}
+
 local BagService = Knit.CreateService({
 	Name = "BagService",
     Client = {
@@ -19,6 +26,7 @@ local BagService = Knit.CreateService({
         DestroyItem = Knit.CreateSignal(),
     },
 
+    NamesPerPlayer  = {},
     BagPerPlayer = {},
     pendingBag = {},
     pendingItem = {},
@@ -75,9 +83,9 @@ function BagService:GetBag(player)
 end
 
 function BagService:HoldItem(player, model, name, shouldHold, key)
-    if table.find(self.pendingItem, key) then
-        return
-    end
+    -- if table.find(self.pendingItem, key) then
+    --     return
+    -- end
     -- if table.find(self.pendingBag, player) then
     --     return
     -- end
@@ -93,20 +101,22 @@ function BagService:HoldItem(player, model, name, shouldHold, key)
     else
         local character = player.Character
         if not character then
+            -- table.remove(self.pendingItem, table.find(self.pendingItem, key))
             return
         end
 
         local rootPart = character:FindFirstChild("HumanoidRootPart")
         if not rootPart then
-            return
+            -- table.remove(self.pendingItem, table.find(self.pendingItem, key))
+            return false
         end
 
-        self.Client.SpawnWorldItem:FireAll(name, player.userId, key)
+        self.Client.SpawnWorldItem:FireAll(name, player.UserId, key)
     end
 
     -- table.remove(self.pendingBag, table.find(self.pendingBag, player))
 
-    table.remove(self.pendingItem, table.find(self.pendingItem, key))
+    -- table.remove(self.pendingItem, table.find(self.pendingItem, key))
 
     return true
 end
@@ -118,6 +128,15 @@ function BagService:AddItem(player, name, key)
 
     table.insert(self.pendingBag, player)
     table.insert(self.pendingItem, key)
+
+    if not self.NamesPerPlayer[player] then
+        self.NamesPerPlayer[player] = {}
+    end
+
+    if not table.find(self.NamesPerPlayer[player], name) and badgeIds[name] then
+        table.insert(self.NamesPerPlayer[player], name)
+        BadgeService:AwardBadge(player.UserId, badgeIds[name])
+    end
 
     local userId = player.UserId
 
@@ -165,18 +184,22 @@ function BagService:RemoveItem(player)
         return
     end
 
+    local uniqueKey = HttpService:GenerateGUID()
+
     local name = self.BagPerPlayer[userId][1]
     
     table.remove(self.BagPerPlayer[userId], 1)
 
+    -- warn(#self.BagPerPlayer[userId])
+
     player:FindFirstChild("Bag").Value = #self.BagPerPlayer[userId]
 
     self.Client.UpdateBags:FireAll(self.BagPerPlayer)
-    self.Client.SpawnWorldItem:FireAll(name, player.userId, HttpService:GenerateGUID())
+    self.Client.SpawnWorldItem:FireAll(name, player.userId, uniqueKey)
 
     table.remove(self.pendingBag, table.find(self.pendingBag, player))
 
-    return true
+    return true, #self.BagPerPlayer[userId]
 end
 
 function BagService:UpdateBagsBro()

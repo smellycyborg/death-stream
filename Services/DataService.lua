@@ -14,7 +14,9 @@ local LIVE_KEY = "4"
 
 local DataService = Knit.CreateService({
     Name = "DataService",
-    Client = {},
+    Client = {
+        
+    },
     Signals = {
 
     },

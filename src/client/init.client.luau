@@ -24,3 +24,16 @@ if RunService:IsStudio() then
         fpsLabel.Text = "FPS: " .. math.floor(1 / RunService.RenderStepped:Wait())
     end)
 end
+
+RunService.Stepped:Connect(function()
+    local player = game.Players.LocalPlayer
+    local playerGui = player:WaitForChild("PlayerGui")
+    local TouchGui = playerGui:FindFirstChild("TouchGui")
+    if not TouchGui then
+        return
+    end
+
+    local TouchControlFrame = TouchGui:WaitForChild("TouchControlFrame")
+    local JumpButton = TouchControlFrame:WaitForChild("JumpButton")
+    JumpButton.Visible = true
+end)

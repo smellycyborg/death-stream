@@ -44,6 +44,12 @@ function TutorialService:TaskCompleted(task)
 
     self.tutorialCount += 1
 
+    if self.tutorialCount > 3 then
+        for _, player in Players:GetPlayers() do
+            AudioService:PlaySoundEffectForPlayer(player, "TutorialCompleted")
+        end
+    end
+
     self.Client.UpdateTutorialUi:FireAll(self.tutorialCount, self.tasksCompleted)
 end
 

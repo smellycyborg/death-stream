@@ -5,8 +5,23 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local Packages = ReplicatedStorage:WaitForChild("Packages")
+local Classes = ReplicatedStorage:WaitForChild("Classes")
+local Elements = ReplicatedStorage:WaitForChild("Elements")
+local Functions = ReplicatedStorage:WaitForChild("Functions")
+local Config = ReplicatedStorage:WaitForChild("Config")
+local Billboards = ReplicatedStorage:WaitForChild("Billboards")
 
 local Knit = require(Packages:WaitForChild("knit"))
+local Roact = require(Packages:WaitForChild("roact"))
+local RoactHooks = require(Packages:WaitForChild("roact-hooks"))
+local RoactTemplate = require(Packages:WaitForChild("roact-template"))
+local PlatformChecker = require(Functions:WaitForChild("PlatformChecker"))
+local Items = require(Config:WaitForChild("Items"))
+local BulletTracer = require(Classes:WaitForChild("BulletTracer"))
+
+local WeaponInfo = RoactTemplate.fromInstance(Roact, Elements:WaitForChild("WeaponInfo"))
+local HitMarker = RoactTemplate.fromInstance(Roact, Elements:WaitForChild("HitMarker"))
+local TickMark = Billboards:WaitForChild("TickMark")
 
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
@@ -19,16 +34,36 @@ local WeaponController = Knit.CreateController({
 
     equipped = false,
     buttonProcessing = false,
+    gunEquipped = false,
+    weaponEquipped = false,
+    tntEquipped = false,
 
+    equippedName = "",
+
+    currentAmmo = 0,
+    totalAmmo = 0,
+    maxAmmo = 0,
+
+    ammoPerKey = {},
     bullets = {},
     buttons = {},
 })
 
 function WeaponController:KnitInit()
-    local playerGui = player:WaitForChild("PlayerGui")
+    AudioController = Knit.GetController("AudioController")
+
+    playerGui = player:WaitForChild("PlayerGui")
     local Backpack = player:WaitForChild("Backpack")
 
     local NpcParts = workspace:WaitForChild("NpcParts")
+
+    player.ChildAdded:Connect(function(child)
+        if child.Name == "Tnt" then
+            child:GetPropertyChangedSignal("Value"):Connect(function()
+                self.updateHandle(self.gunEquipped, self.weaponEquipped, self.equippedName, self.ammoPerKey, self.tntEquipped)
+            end)
+        end
+    end)
 
     self._createMobileButton = function(action, title)
         if self.buttonProcessing then
@@ -87,8 +122,22 @@ function WeaponController:KnitInit()
         local result = workspace:Blockcast(sword.Handle.CFrame, Vector3.new(1, 1, 1), (tip - start).Unit * 5, raycastParams)
     
         if result then
-            if result.Instance.Parent:GetAttribute("Zombie") then
-                return result.Instance.Parent
+            local bodyPart = result.Instance
+
+            local npcKey, npcType
+            if bodyPart:GetAttribute("ZombieKey") or bodyPart.Parent:GetAttribute("ZombieKey") then
+                npcKey = bodyPart:GetAttribute("ZombieKey") or bodyPart.Parent:GetAttribute("ZombieKey")
+                npcType = "Npc"
+            elseif bodyPart:GetAttribute("MonkeyKey") or bodyPart.Parent:GetAttribute("MonkeyKey") then
+                npcKey = bodyPart:GetAttribute("MonkeyKey") or bodyPart.Parent:GetAttribute("MonkeyKey")
+                npcType = "Animal"
+            elseif bodyPart:GetAttribute("IndianKey") or bodyPart.Parent:GetAttribute("IndianKey") then
+                npcKey = bodyPart:GetAttribute("IndianKey") or bodyPart.Parent:GetAttribute("IndianKey")
+                npcType = "Npc"
+            end
+
+            if npcKey then
+                return bodyPart.Parent
             else
                 return false
             end
@@ -136,8 +185,21 @@ function WeaponController:KnitInit()
         end)
         character.ChildAdded:Connect(function(child)
 
-            if child.Name == "SawedOffShotgun" or child.Name == "HandRifle" then
+            if child.Name == "SawedOffShotgun" or child.Name == "HandRifle" or child.Name == "Gat" then
+                self.equippedName = child.Name
+
                 self.equipped = true
+                self.gunEquipped = true
+                self.weaponEquipped = true
+
+                AmmoService:GetAmmo(self.equippedName):andThen(function(ammo)
+                    self.ammoPerKey[self.equippedName] = ammo
+                    self.updateHandle(self.gunEquipped, self.weaponEquipped, self.equippedName, self.ammoPerKey, self.tntEquipped)
+                end)
+
+                self.weaponConnection = child:GetAttributeChangedSignal("CurrentAmmo"):Connect(function()
+                    self.updateHandle(self.gunEquipped, self.weaponEquipped, self.equippedName, self.ammoPerKey, self.tntEquipped)
+                end)
 
                 ContextActionService:BindAction(
                     "SawedOff",
@@ -147,7 +209,11 @@ function WeaponController:KnitInit()
                     Enum.UserInputType.MouseButton1
                 )
                 self._createMobileButton("SawedOff", "Attack")
+
+                self.updateHandle(self.gunEquipped, self.weaponEquipped, self.equippedName, self.ammoPerKey, self.tntEquipped)
             elseif child.Name == "Samurai" then
+                self.weaponEquipped = true
+
                 ContextActionService:BindAction(
                     "Samurai",
                     samurai,
@@ -156,7 +222,11 @@ function WeaponController:KnitInit()
                     Enum.UserInputType.MouseButton1
                 )
                 self._createMobileButton("Samurai", "Attack")
+
+                self.updateHandle(self.gunEquipped, self.weaponEquipped, self.equippedName, self.ammoPerKey, self.tntEquipped)
             elseif child.Name == "MasticAxe" then
+                self.weaponEquipped = true
+
                 ContextActionService:BindAction(
                     "Axe",
                     axe,
@@ -165,17 +235,46 @@ function WeaponController:KnitInit()
                     Enum.UserInputType.MouseButton1
                 )
                 self._createMobileButton("Axe", "Attack")
-            end
+
+                self.updateHandle(self.gunEquipped, self.weaponEquipped, self.equippedName, self.ammoPerKey, self.tntEquipped)
+            elseif child.Name == "Tnt" then
+                self.weaponEquipped = true
+                self.tntEquipped = true
+
+                self.updateHandle(self.gunEquipped, self.weaponEquipped, self.equippedName, self.ammoPerKey, self.tntEquipped)
+            end 
         end)
         character.ChildRemoved:Connect(function(child)
-            if child.Name == "SawedOffShotgun" or child.Name == "HandRifle" then
+            if child.Name == "SawedOffShotgun" or child.Name == "HandRifle" or child.Name == "Gat" then
                 self.equipped = false
+                self.gunEquipped = false
+                self.weaponEquipped = false
+
+                if self.weaponConnection then
+                    self.weaponConnection:Disconnect()
+                    self.weaponConnection = nil
+                end
 
                 ContextActionService:UnbindAction("SawedOff")
+
+                self.updateHandle(self.gunEquipped, self.weaponEquipped, self.equippedName, self.ammoPerKey, self.tntEquipped)
             elseif child.Name == "Samurai" then
+                self.weaponEquipped = false
+
                 ContextActionService:UnbindAction("Samurai")
+
+                self.updateHandle(self.gunEquipped, self.weaponEquipped, self.equippedName, self.ammoPerKey, self.tntEquipped)
             elseif child.Name == "MasticAxe" then
+                self.weaponEquipped = false
+
                 ContextActionService:UnbindAction("Axe")
+
+                self.updateHandle(self.gunEquipped, self.weaponEquipped, self.equippedName, self.ammoPerKey, self.tntEquipped)
+            elseif child.Name == "Tnt" then
+                self.weaponEquipped = false
+                self.tntEquipped = false
+
+                self.updateHandle(self.gunEquipped, self.weaponEquipped, self.equippedName, self.ammoPerKey, self.tntEquipped)
             end
         end)
     end
@@ -204,12 +303,6 @@ function WeaponController:KnitInit()
 
     end
 
-    if player.Character then
-        task.spawn(characterAdded, player.Character)
-    end
-    player.CharacterAdded:Connect(characterAdded)
-    player.CharacterRemoving:Connect(characterRemoved)
-
     self._performRaycastForBullets = function(uniqueKey, attackingUserId, originPosition, ...)
         local attackingPlayer = Players:GetPlayerByUserId(attackingUserId)
         if not attackingPlayer then
@@ -232,29 +325,32 @@ function WeaponController:KnitInit()
                     -- warn("Instance Parent:  ", result.Instance.Parent)
                     -- warn("Direction:  ", direction)
 
-                    local function _createHitPart(position, color, size)
-                        if not workspace:FindFirstChild("TestParts") then
-                            local folder = Instance.new("Folder", workspace)
-                            folder.Name = "Testparts"
-                        end
-                    
-                        local part = Instance.new("Part")
-                        part.Name = "HitPart"
-                        part.Position = position
-                        part.Size = size
-                        part.Shape = Enum.PartType.Ball
-                        part.Color = color
-                        part.CanCollide = false
-                        part.Anchored = true
-                        part.Parent = workspace.Testparts
+                    local startPosition = player.Character and player.Character:FindFirstChildOfClass("Tool") and player.Character:FindFirstChildOfClass("Tool"):FindFirstChild("Handle", true).Position
+                    if not startPosition then
+                        return
                     end
-
-                    createBullet(originPosition, direction)
+                    local targetPosition = originPosition + (direction.Unit * 15)
+                    BulletTracer(startPosition, targetPosition)
     
                     -- _createHitPart(result.Position, Color3.new(0.949019, 0.219607, 1), Vector3.new(1, 1, 1))
+                    local bodyPart = result.Instance
+
+                    local npcKey, npcType
+                    if bodyPart:GetAttribute("ZombieKey") or bodyPart.Parent:GetAttribute("ZombieKey") then
+                        npcKey = bodyPart:GetAttribute("ZombieKey") or bodyPart.Parent:GetAttribute("ZombieKey")
+                        npcType = "Npc"
+                    elseif bodyPart:GetAttribute("MonkeyKey") or bodyPart.Parent:GetAttribute("MonkeyKey") then
+                        npcKey = bodyPart:GetAttribute("MonkeyKey") or bodyPart.Parent:GetAttribute("MonkeyKey")
+                        npcType = "Animal"
+                    elseif bodyPart:GetAttribute("IndianKey") or bodyPart.Parent:GetAttribute("IndianKey") then
+                        npcKey = bodyPart:GetAttribute("IndianKey") or bodyPart.Parent:GetAttribute("IndianKey")
+                        npcType = "Npc"
+                    end
     
-                    if result.Instance.Parent and result.Instance.Parent:GetAttribute("Zombie") and not result.Instance.Parent:GetAttribute("PickUp") then
-                        return result.Instance
+                    if npcKey then
+                        -- if not result.Instance.Parent:GetAttribute("PickUp") then
+                            return bodyPart
+                        -- end
                     else
                         return false
                     end
@@ -268,17 +364,138 @@ function WeaponController:KnitInit()
     
         for _, direction in {...} do
             local bodyPart = _getRayResult(direction)
-            if bodyPart then
-                local zombieKey = bodyPart.Parent and bodyPart.Parent:GetAttribute("ZombieKey")
+            if bodyPart and bodyPart.Parent then
 
-                WeaponService:RegisterBulletForInvolved(uniqueKey, attackingUserId, bodyPart, zombieKey):andThen(function(hasRegistered)
+                local npcKey, npcType
+                if bodyPart:GetAttribute("ZombieKey") or bodyPart.Parent:GetAttribute("ZombieKey") then
+                    npcKey = bodyPart:GetAttribute("ZombieKey") or bodyPart.Parent:GetAttribute("ZombieKey")
+                    npcType = "Npc"
+                elseif bodyPart:GetAttribute("MonkeyKey") or bodyPart.Parent:GetAttribute("MonkeyKey") then
+                    npcKey = bodyPart:GetAttribute("MonkeyKey") or bodyPart.Parent:GetAttribute("MonkeyKey")
+                    npcType = "Animal"
+                elseif bodyPart:GetAttribute("IndianKey") or bodyPart.Parent:GetAttribute("IndianKey") then
+                    npcKey = bodyPart:GetAttribute("IndianKey") or bodyPart.Parent:GetAttribute("IndianKey")
+                    npcType = "Npc"
+                end
+
+                task.spawn(function()
+                    local highlight = Instance.new("Highlight")
+                    highlight.OutlineTransparency = 1
+                    highlight.FillTransparency = 0.6
+                    highlight.Parent = bodyPart.Parent
+
+                    local tickMark = TickMark:Clone()
+
+                    task.delay(0.35, function()
+                        highlight:Destroy()
+                        tickMark:Destroy()
+                    end)
+
+                    tickMark.Parent = playerGui
+
+                    tickMark.Adornee = bodyPart:IsA("Model") and bodyPart:FindFirstChild("Torso") or bodyPart.Parent:FindFirstChild("Torso")
+                end)
+
+                WeaponService:RegisterBulletForInvolved(uniqueKey, attackingUserId, bodyPart, npcKey, npcType):andThen(function(hasRegistered)
                     if hasRegistered then
-                        print("Successfuly registered bullet on server.")
+                        if attackingCharacter and player.Character and attackingCharacter == player.Character then
+                            if player.Character:FindFirstChildOfClass("Tool")
+                            and player.Character:FindFirstChildOfClass("Tool").Name == "Gat" then
+                                AudioController.Signals.PlaySoundFromClient:Fire("GatDamage")
+                            end
+                        end
+                        -- print("Successfuly registered bullet on server.")
                     end
                 end)
             end
         end
     end
+
+    local function weaponGui(props, hooks)
+        local gunEquipped = props.gunEquipped or false
+        local weaponEquipped = props.weaponEquipped or false
+        local tntEquipped = props.tntEquipped or false
+        local ammoPerKey = props.ammoPerKey or {}
+        local equippedName = props.equippedName or ""
+
+        local totalAmmo = ammoPerKey[equippedName] or 0
+        local maxAmmo = player.Character and player.Character:FindFirstChildOfClass("Tool")
+        and player.Character:FindFirstChildOfClass("Tool"):GetAttribute("MaxAmmo") or 0
+        local currentAmmo = player.Character and player.Character:FindFirstChildOfClass("Tool")
+        and player.Character:FindFirstChildOfClass("Tool"):GetAttribute("CurrentAmmo") or 0
+
+        local keybindText = ""
+        local platform = PlatformChecker.platform or "NONE"
+        if platform == "console" then
+            keybindText = "R2"
+        else
+            keybindText = "M1"
+        end
+
+        local totalTnt = player:FindFirstChild("Tnt") and player:FindFirstChild("Tnt").Value or 0
+
+        return Roact.createElement("ScreenGui", {
+            ResetOnSpawn = false,
+        }, {
+            Hitmarker = Roact.createElement(HitMarker, {
+                [RoactTemplate.Root] = {
+                    Visible = gunEquipped,
+                }
+            }),
+            Weapon = Roact.createElement(WeaponInfo, {
+                KeybindHolder = {
+                    Visible = weaponEquipped,
+                },
+                KeybindLabel = {
+                    Text = keybindText,
+                },
+                TntHolder = {
+                    Visible = tntEquipped,
+                },
+                Filler = {
+                    Visible = gunEquipped ~= true and tntEquipped ~= true,
+                },
+                AmmoHolder = {
+                    Visible = gunEquipped,
+                },
+                CurrentAmmo = {
+                    Text = currentAmmo .. "/" .. maxAmmo,
+                },
+                TotalTnt = {
+                    Text = totalTnt,
+                },
+                TotalAmmo = {
+                    Text = totalAmmo,
+                },
+            })
+        })
+    end
+
+    local Weapon = RoactHooks.new(Roact)(weaponGui)
+
+    local handle = Roact.mount(Roact.createElement(Weapon, {
+        weaponEquipped = false,
+        gunEquipped = false,
+        tntEquipped = false,
+        equippedName = "",
+        ammoPerKey = {},
+    }), playerGui, "Weapon")
+
+    self.updateHandle = function(gunEquipped, weaponEquipped, equippedName, ammoPerKey, tntEquipped)
+        Roact.update(handle, Roact.createElement(Weapon, {
+            gunEquipped  = gunEquipped,
+            weaponEquipped = weaponEquipped,
+            equippedName = equippedName,
+            ammoPerKey = ammoPerKey,
+            tntEquipped = tntEquipped,
+        }), playerGui, "Weapon")
+    end
+
+    if player.Character then
+        task.spawn(characterAdded, player.Character)
+    end
+    player.CharacterAdded:Connect(characterAdded)
+    player.CharacterRemoving:Connect(characterRemoved)
     
     RunService.Stepped:Connect(function(timeGoneBy, step)
         task.spawn(function()
@@ -307,13 +524,15 @@ end
 function WeaponController:KnitStart()
     WeaponService = Knit.GetService("WeaponService")
     NpcService = Knit.GetService("NpcService")
+    AmmoService = Knit.GetService("AmmoService")
+    AnimalService = Knit.GetService("AnimalService")
 
     local function sendBullets(uniqueKey, attackingUserId, equipped, originPosition, ...)
         -- warn("Equipped:  ", equipped)
         -- warn("Origin Position:  ", originPosition)
         -- warn("Direction Vector:  ", directionVector)
 
-        if equipped == "SawedOffShotgun" or equipped == "HandRifle" then
+        if equipped == "SawedOffShotgun" or equipped == "HandRifle" or equipped == "Gat" then
             self._performRaycastForBullets(uniqueKey, attackingUserId, originPosition, ...)
         end
     end
@@ -324,26 +543,68 @@ function WeaponController:KnitStart()
         end
 
         self.samuraiTask = task.spawn(function()
-            local zombieHit
-            while not zombieHit and task.wait() do
+            local bodyPart
+            while not bodyPart and task.wait() do
                 if not player.Character:FindFirstChild("Samurai") and not player.Character:FindFirstChild("MasticAxe") then
                     break
                 end
 
                 local sword = player.Character:FindFirstChild("Samurai") or player.Character:FindFirstChild("MasticAxe")
                 
-                zombieHit = self._performRaycastOnSword(player, sword)
-                if zombieHit then
+                bodyPart = self._performRaycastOnSword(player, sword)
+                if bodyPart then
 
-                    local damage = player.Character:FindFirstChild("Samurai") and 100 or 23
-                    NpcService:DealDamage(zombieHit:GetAttribute("ZombieKey"), damage):andThen(function()
-                    
+                    task.spawn(function()
+                        local highlight = Instance.new("Highlight")
+                        highlight.OutlineTransparency = 1
+                        highlight.FillTransparency = 0.6
+                        highlight.Parent = bodyPart
+                        
+                        local tickMark = TickMark:Clone()
+                        
+                        task.delay(0.35, function()
+                            highlight:Destroy()
+                            tickMark:Destroy()
+                        end)
+
+                        tickMark.Parent = playerGui
+
+                        tickMark.Adornee = bodyPart:IsA("Model") and bodyPart:FindFirstChild("Torso") or bodyPart.Parent:FindFirstChild("Torso")
                     end)
+
+                    local damage = player.Character:FindFirstChild("Samurai") and 100 or 50
+                    local npcKey, npcType
+                    if bodyPart:GetAttribute("ZombieKey") or bodyPart.Parent:GetAttribute("ZombieKey") then
+                        npcKey = bodyPart:GetAttribute("ZombieKey") or bodyPart.Parent:GetAttribute("ZombieKey")
+                        npcType = "Npc"
+                    elseif bodyPart:GetAttribute("MonkeyKey") or bodyPart.Parent:GetAttribute("MonkeyKey") then
+                        npcKey = bodyPart:GetAttribute("MonkeyKey") or bodyPart.Parent:GetAttribute("MonkeyKey")
+                        npcType = "Animal"
+                    elseif bodyPart:GetAttribute("IndianKey") or bodyPart.Parent:GetAttribute("IndianKey") then
+                        npcKey = bodyPart:GetAttribute("IndianKey") or bodyPart.Parent:GetAttribute("IndianKey")
+                        npcType = "Npc"
+                    end
+
+                    if damage < 100 and npcType == "Animal" then
+                        damage = 24
+                    elseif bodyPart.Name == "EvilGirl" or bodyPart.Parent.Name == "EvilGirl" then
+                        damage = 38
+                    end
+                    
+                    if npcType == "Npc" then
+                        NpcService:DealDamage(npcKey, damage):andThen(function()
+                            AudioController.Signals.PlaySoundFromClient:Fire("ZombieHit", bodyPart)
+                        end)
+                    elseif npcType == "Animal" then
+                        AnimalService:DealDamage(npcKey, damage):andThen(function()
+                            AudioController.Signals.PlaySoundFromClient:Fire("ZombieHit", bodyPart)
+                        end)
+                    end
                 end
             end
         end)
 
-        task.delay(1, function()
+        task.delay(0.8, function()
             if self.samuraiTask then
                 task.cancel(self.samuraiTask)
                 self.samuraiTask = nil
@@ -353,6 +614,11 @@ function WeaponController:KnitStart()
 
     WeaponService.SendBullets:Connect(sendBullets)
     WeaponService.HasAttacked:Connect(hasAttacked)
+
+    AmmoService.UpdateAmmo:Connect(function(ammo)
+        self.ammoPerKey = ammo
+        self.updateHandle(self.gunEquipped, self.weaponEquipped, self.equippedName, self.ammoPerKey, self.tntEquipped)
+    end)
 end
 
 return WeaponController

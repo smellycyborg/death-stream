@@ -62,13 +62,6 @@ function WorldController:KnitStart()
                 end
             end
 
-            if part:IsA("MeshPart") or part:IsA("Part") or part:IsA("BasePart") then
-                local offset = position - anchorPoint.Position
-                local newPosition = part.Position + offset
-
-                part.CFrame = CFrame.new(newPosition) * (part.CFrame - part.Position)
-            end
-
             if part.Name == "TradePart" then
                 part.Parent = workspace:FindFirstChild("TradeParts")
             end
@@ -77,34 +70,33 @@ function WorldController:KnitStart()
         clone.Parent = workspace
     end
 
-    if workspace:FindFirstChild("ModelParts") then
-        for _, modelPart in workspace:FindFirstChild("ModelParts"):GetChildren() do
-            local modelName = modelPart:GetAttribute("ModelName")
-            local model = WorldStructures:FindFirstChild(modelName)
-            
-            local clone = model:Clone()
-            clone.Parent = workspace
-            clone:MoveTo(modelPart.Position)
+    WorldService.SpawnWorldItem:Connect(function(position, name)
+        local clone = ReplicatedStorage:WaitForChild("WorldItems"):FindFirstChild(name):Clone()
+        clone:SetAttribute("Key", HttpService:GenerateGUID())
 
+
+
+        if clone:IsA("Model") then
             for _, part in clone:GetDescendants() do
-                if part:GetAttribute("PickUp") then
-                    part.Parent = workspace:WaitForChild("WorldItems")
+                if part:IsA("BasePart") then
+                    part.Anchored = true
                 end
             end
-        end
-    end
-    workspace:WaitForChild("ModelParts").ChildAdded:Connect(function(modelPart)
-        local modelName = modelPart:GetAttribute("ModelName")
-        local model = WorldStructures:FindFirstChild(modelName)
-        
-        local clone = model:Clone()
-        clone.Parent = workspace
-        clone:MoveTo(modelPart.Position)
 
-        for _, part in clone:GetDescendants() do
-            if part:GetAttribute("PickUp") then
-                part.Parent = workspace:WaitForChild("WorldItems")
+            clone.Parent = workspace:WaitForChild("WorldItems")
+
+            clone:MoveTo(position)
+
+            for _, part in clone:GetDescendants() do
+                if part:IsA("BasePart") then
+                    part.Anchored = false
+                end
             end
+        else
+            clone.Anchored = true
+            clone.Parent = workspace:WaitForChild("WorldItems")
+            clone.Position = position
+            clone.Anchored = false
         end
     end)
 end

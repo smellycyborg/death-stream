@@ -28,14 +28,22 @@ function CameraController:KnitInit()
     TextButton.Text = " "
     TextButton.Parent = ScreenGui
 
+    Knit.OnStart():andThen(function()
+        UserInputService.MouseIconEnabled = false
+    end)
+
     local function handleMouse(actionName, inputState, inputObject)
         if inputState == Enum.UserInputState.End then
             if self.isMouseUnlocked then
                 TextButton.Modal = false
                 self.isMouseUnlocked = false
+
+                UserInputService.MouseIconEnabled = false
             else
                 TextButton.Modal = true
                 self.isMouseUnlocked = true
+
+                UserInputService.MouseIconEnabled = true
             end
         end
     end
@@ -46,6 +54,7 @@ function CameraController:KnitInit()
         humanoid.Died:Connect(function()
             TextButton.Modal = true
             self.isMouseUnlocked = true
+            UserInputService.MouseIconEnabled = true
         end)
 
         TextButton.Modal = false

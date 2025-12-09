@@ -87,6 +87,7 @@ function StoreService:BuyItem(player, itemName)
     local price = itemInfo.price
     local currency = CurrencyService:GetCurrency(player)
     if currency < price then
+        AudioService:PlaySoundEffectForPlayer(player, "Fail")
         table.remove(self.IsPurchasing, table.find(self.IsPurchasing, player))
         
         return false
@@ -108,8 +109,8 @@ function StoreService:BuyItem(player, itemName)
             ammoKey = "SawedOffShotgun"
         elseif name == "RifleAmmo" then
             ammoKey = "HandRifle"
-        elseif name == "SpecialAmmo" then
-            return
+        elseif name == "GatAmmo" then
+            ammoKey = "Gat"
         end
 
         AmmoService:AddAmmo(player, ammoKey, amount)
@@ -123,7 +124,24 @@ function StoreService:BuyItem(player, itemName)
         BandageService:AddBandages(player, 1)
     elseif itemType == "Weapons" then
         local foundTool = character:FindFirstChild(itemName) or player.Backpack:FindFirstChild(itemName)
+        if itemName == "Tnt" then
+            local tnt = player:FindFirstChild("Tnt")
+            if not tnt then
+                tnt = Instance.new("IntValue")
+                tnt.Name = "Tnt"
+                tnt.Value = 1
+                tnt.Parent = player
+            else
+                player:FindFirstChild("Tnt").Value += 1
+            end
+
+            CurrencyService:RemoveCurrency(player, price)
+            AudioService:PlaySoundEffectForPlayer(player, "TntPurchased")
+        end
+        
         if foundTool then
+            table.remove(self.IsPurchasing, table.find(self.IsPurchasing, player))
+
             return
         end
         -- self.Client.AddTool:Fire(player, itemInfo)
@@ -131,14 +149,25 @@ function StoreService:BuyItem(player, itemName)
             AudioService:PlaySoundEffectForPlayer(player, "WeaponAdded")
         elseif name == "Samurai" then
             AudioService:PlaySoundEffectForPlayer(player, "SwordPurchased")
+        elseif name == "Gat" then
+            AudioService:PlaySoundEffectForPlayer(player, "PistolPurchased")
+        elseif name == "Tnt" then
+            AudioService:PlaySoundEffectForPlayer(player, "TntPurchased")
         end
 
         local tool = Tools:FindFirstChild(name):Clone()
-        tool.Parent = player.Backpack
+        tool.Parent = player:WaitForChild("Backpack")
     elseif itemType == "Tools" then
-        local tool = Tools:FindFirstChild(name):Clone()
-        tool.Parent = player.Backpack
+        local foundTool = character:FindFirstChild(itemName) or player.Backpack:FindFirstChild(itemName)
+        if not foundTool then
+            local tool = Tools:FindFirstChild(name):Clone()
+            tool.Parent = player:WaitForChild("Backpack")
+        elseif foundTool then
+            return
+        end
     end
+
+    -- warn("Succesfully purchased item.  Should be in player's backpack.")
 
     CurrencyService:RemoveCurrency(player, price)
 

@@ -10,8 +10,13 @@ local Config = ReplicatedStorage.Config
 local Knit = require(Packages.knit)
 local Items = require(Config.Items)
 
-local REVIVE_ID = 3228639466
-local MORE_BAG_ID = 3228638808
+local REVIVE_ID = 3240454557
+local MORE_BAG_ID = 3240453943
+local MORE_MONEY_ID = 3240459243
+
+local X2_MONEY = 1106952110
+local X25_BOAT_SPEED = 1106922080
+local BEGINNER_WEAPONS = 1105677623
 
 local ProductService = Knit.CreateService({
 	Name = "ProductService",
@@ -31,6 +36,14 @@ function ProductService:KnitInit()
 
     self.productFunctions[MORE_BAG_ID] = function(_receipt, player)
         BagService:AddBagCapacity(player)
+    end
+
+    self.productFunctions[X2_MONEY] = function(_receipt, player)
+        CurrencyService:AddMultiplier(player, 2)
+    end
+
+    self.productFunctions[X25_BOAT_SPEED] = function(_receipt, player)
+        BoatService:AddMultiplier(player)
     end
 
     local function processReceipt(receiptInfo)
@@ -82,7 +95,25 @@ function ProductService:KnitInit()
     end
 
     local function playerAdded(player)
+        local success, result = pcall(function()
+            return MarketplaceService:UserOwnsGamePassAsync(player.UserId, X2_MONEY)
+        end)
+        
+        if success and result then
+            CurrencyService:AddMultiplier(player, 2)
+        else
+            print("Player does not own game pass")
+        end
 
+        local success, result = pcall(function()
+            return MarketplaceService:UserOwnsGamePassAsync(player.UserId, X25_BOAT_SPEED)
+        end)
+        
+        if success and result then
+            BoatService:AddMultiplier(player)
+        else
+            print("Player does not own game pass")
+        end        
     end
     local function playerRemoving(player)
 
@@ -113,6 +144,8 @@ end
 function ProductService:KnitStart()
     DeathService = Knit.GetService("DeathService")
     BagService = Knit.GetService("BagService")
+    CurrencyService = Knit.GetService("CurrencyService")
+    BoatService = Knit.GetService("BoatService")
 end
 
 return ProductService

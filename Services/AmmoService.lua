@@ -1,4 +1,3 @@
-local MessagingService = game:GetService("MessagingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 
@@ -23,7 +22,7 @@ function AmmoService:KnitInit()
 
         for index, tab in Items["Weapons"] do
             local key = tab.name
-            self.AmmoPerPlayer[player][key] = 5
+            self.AmmoPerPlayer[player][key] = 7
 
             self.Client.UpdateAmmo:Fire(player, self.AmmoPerPlayer[player])
         end
@@ -60,6 +59,12 @@ function AmmoService:RemoveAmmo(player, key, amount)
     self.AmmoPerPlayer[player][key] -= amount
 
     self.Client.UpdateAmmo:Fire(player, self.AmmoPerPlayer[player])
+
+    return self.AmmoPerPlayer[player][key]
+end
+
+function AmmoService.Client:GetAmmo(player, key)
+    return self.Server:GetAmmo(player, key)
 end
 
 return AmmoService

@@ -16,7 +16,11 @@ return function(rootPart, objects, maxDistance, errorMessage)
         end
 
         if object:IsA("Model") and object.PrimaryPart then
-            objectPosition = object.PrimaryPart.Position
+            if object.Name == "Zombie" or object.Name == "Indian" or object.Name == "EvilMonkey" or object.Name == "EvilGirl" then
+                objectPosition = object.Torso.Position
+            else
+                objectPosition = object.PrimaryPart.Position
+            end
         elseif object:IsA("MeshPart") or object:IsA("Part") or object:IsA("BasePart") then
             objectPosition = object.Position
         end

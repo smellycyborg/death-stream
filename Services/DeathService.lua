@@ -4,8 +4,12 @@ local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 
 local Packages = ReplicatedStorage.Packages
+local Classes = ReplicatedStorage.Classes
 
 local Knit = require(Packages.knit)
+local Ragdoll = require(Classes.Ragdoll)
+
+local GAME_ID = 129542564936352
 
 local DeathService = Knit.CreateService({
 	Name = "DeathService",
@@ -14,12 +18,16 @@ local DeathService = Knit.CreateService({
         UpdateSecondsLeft = Knit.CreateSignal(),
         UnlockMouseForPlayer = Knit.CreateSignal(),
         ActivateIsDead = Knit.CreateSignal(),
+        DamageActive = Knit.CreateSignal(),
     },
 
     AmmoPerPlayer = {},
     hasRevive = {},
     PositionPerPlayer = {},
     SecondsLeftPerPlayer = {},
+    HealthPerPlayer ={},
+    beingDamaged = {},
+
 })
 
 function DeathService:KnitInit()
@@ -36,6 +44,16 @@ function DeathService:KnitInit()
         invincible.Value = true
         invincible.Parent = player
 
+        local revives = Instance.new("IntValue")
+        revives.Name = "Revives"
+        revives.Value = 0
+        revives.Parent = player
+
+        local isDead = Instance.new("BoolValue")
+        isDead.Name = "IsDead"
+        isDead.Value = false
+        isDead.Parent = player
+
         player.CharacterAdded:Connect(function(character)
             invincible.Value = true
             
@@ -49,8 +67,52 @@ function DeathService:KnitInit()
 
             self.Client.ActivateIsDead:Fire(player, false)
 
+            humanoid.Changed:Connect(function(proeprty)
+                if proeprty == "Health" then
+                    if table.find(self.beingDamaged, player) then
+                        self.HealthPerPlayer[player] = humanoid.Health
+                        return
+                    else
+                        table.insert(self.beingDamaged, player)
+                    end
+
+                    if not self.HealthPerPlayer[player] then
+                        self.HealthPerPlayer[player] = humanoid.Health
+                    end
+
+                    if humanoid.Health >= self.HealthPerPlayer[player] then
+                        table.remove(self.beingDamaged, table.find(self.beingDamaged, player))
+                        self.HealthPerPlayer[player] = humanoid.Health
+                        return
+                    end
+
+                    local updatedRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+                    if not updatedRoot then
+                        table.remove(self.beingDamaged, table.find(self.beingDamaged, player))
+                        self.HealthPerPlayer[player] = humanoid.Health
+                        return
+                    end
+
+                    FleshService:DeployFlesh(player.UserId)
+
+                    self.Client.DamageActive:FireAll(player.UserId)
+
+                    self.HealthPerPlayer[player] = humanoid.Health
+
+                    table.remove(self.beingDamaged, table.find(self.beingDamaged, player))
+                end
+            end)
+
             humanoid.Died:Connect(function()
-                rootPart.Anchored = true
+                isDead.Value = true
+
+                local hasRevive = self:Revive(player)
+                if hasRevive then
+                    return
+                end
+                
+                Ragdoll.RagdollCharacter(character)
+                -- rootPart.Anchored = true
                 humanoid.Health = 0
 
                 self.SecondsLeftPerPlayer[player] = 8
@@ -135,22 +197,32 @@ function DeathService:KnitInit()
 end
 
 function DeathService:KnitStart()
-
+    FleshService = Knit.GetService("FleshService")
 end
 
 function DeathService:AddRevive(player)
-    table.insert(self.hasRevive, player)
+    player:FindFirstChild("Revives").Value += 1
 
-    self:Revive(player)
+    if player:FindFirstChild("IsDead").Value == true then
+        table.insert(self.hasRevive, player)
+        self:Revive(player)
+    end
 end
 
 function DeathService:Revive(player)
-    player:LoadCharacter()
+    if player:FindFirstChild("Revives").Value >= 1 then
+        player:FindFirstChild("Revives").Value -= 1
+        player:LoadCharacter()
+
+        return true
+    end
+
+    return false
 end
 
 function DeathService:TeleportBack(player)
     local success, result = pcall(function()
-        return TeleportService:TeleportPartyAsync(140029035639770, {player})
+        return TeleportService:TeleportPartyAsync(GAME_ID, {player})
     end)
     
     if success then

@@ -10,7 +10,7 @@ local Knit = require(Packages.knit)
 local Items = require(Config.Items)
 
 local TIME_UNTIL_RELOAD = 0.7
-local TIME_UNTIL_NEXT_ATTACK = 1.2
+local TIME_UNTIL_NEXT_ATTACK = 0.8
 local RELOAD_TIME = 0.5
 
 local WeaponService = Knit.CreateService({
@@ -32,7 +32,18 @@ local WeaponService = Knit.CreateService({
 
 function WeaponService:KnitInit()
     local function playerAdded(player)
-        
+        player.ChildAdded:Connect(function(child)
+            if child.Name == "Tnt" then
+                child:GetPropertyChangedSignal("Value"):Connect(function()
+                    if player:FindFirstChild("Tnt").Value <= 0 then
+                        local foundTnt = player.Backpack:FindFirstChild("Tnt") or player.Character and player.Character:FindFirstChild("Tnt")
+                        if foundTnt then
+                            foundTnt:Destroy()
+                        end
+                    end
+                end)
+            end
+        end)
     end
     local function playerRemoving(player)
         
@@ -47,6 +58,7 @@ end
 
 function WeaponService:KnitStart()
     AmmoService = Knit.GetService("AmmoService")
+    AnimalService = Knit.GetService("AnimalService")
     AnimationService = Knit.GetService("AnimationService")
     AudioService = Knit.GetService("AudioService")
     NpcService = Knit.GetService("NpcService")
@@ -68,6 +80,10 @@ function WeaponService:Attack(player, originPosition, directionVector)
         return false
     end
 
+    local guns = {
+        "SawedOffShotgun", "HandRifle", "Gat"
+    }
+
     local function _getEquipped()
         for _, child in character:GetChildren() do
             if child:IsA("Tool") then
@@ -77,7 +93,12 @@ function WeaponService:Attack(player, originPosition, directionVector)
     end
 
     local equipped = _getEquipped()
-    local playerAmmo = AmmoService:GetAmmo(player, equipped.Name)
+    if not equipped then
+        return
+    end
+    local totalAmmo = AmmoService:GetAmmo(player, equipped.Name)
+    local playerAmmo = equipped:GetAttribute("CurrentAmmo")
+    local maxAmmo = equipped:GetAttribute("MaxAmmo")
 
     if equipped.Name == "Samurai" or equipped.Name == "MasticAxe" then
         if table.find(self.PlayersAttacking, player) then
@@ -98,20 +119,23 @@ function WeaponService:Attack(player, originPosition, directionVector)
         -- Todo:  handle raycasts for sword slash
 
         return true, equipped
-    elseif equipped.Name == "SawedOffShotgun" or equipped.Name == "HandRifle" then
-        if playerAmmo > 0 and table.find(self.hasReloaded, player) then
-            table.remove(self.hasReloaded, table.find(self.hasReloaded, player))
+    elseif table.find(guns, equipped.Name) then
+        if playerAmmo > 0 then -- table.find(self.hasReloaded, player)
+            equipped:SetAttribute("CurrentAmmo", equipped:GetAttribute("CurrentAmmo") - 1)
+            if playerAmmo <= 0 then
+                -- table.remove(self.hasReloaded, table.find(self.hasReloaded, player))
+            end
 
             self.BulletRegistrations[player] = {}
 
             AmmoService:RemoveAmmo(player, equipped.Name, 1)
 
-            if equipped.Name == "HandRifle" then
+            if equipped.Name == "HandRifle" or equipped.Name == "Gat" then
                 local uniqueKey = HttpService:GenerateGUID()
                 self.BulletRegistrations[player][uniqueKey] = {}
 
                 for _, plr in Players:GetPlayers() do
-                    AudioService:PlaySoundEffect(plr, "Rifle", player)
+                    AudioService:PlaySoundEffect(plr, equipped.Name, player)
                 end
 
                 self.Client.SendBullets:FireAll(uniqueKey, player.UserId, equipped.Name, originPosition, directionVector)
@@ -141,21 +165,23 @@ function WeaponService:Attack(player, originPosition, directionVector)
                     local uniqueKey = HttpService:GenerateGUID()
                     self.BulletRegistrations[player][uniqueKey] = {}
 
-                    self.Client.SendBullets:FireAll(uniqueKey, player.UserId, equipped.Name, originPosition, direction)
+                    local toolPosition = player.Character and player.Character:FindFirstChildOfClass("Tool") and 
+                    player.Character:FindFirstChildOfClass("Tool"):FindFirstChild("Handle") and player.Character:FindFirstChildOfClass("Tool"):FindFirstChild("Handle", true).Position
+                    self.Client.SendBullets:FireAll(uniqueKey, player.UserId, equipped.Name, toolPosition, direction)
                 end
             end
 
             return true, equipped.Name
-        elseif playerAmmo > 0 and not table.find(self.hasReloaded, player) then
-            self:Reload(player)
-        elseif playerAmmo <= 0 then
+        elseif totalAmmo > 0 and playerAmmo <= 0 then -- and not table.find(self.hasReloaded, player)
+            self:Reload(player, equipped, totalAmmo, maxAmmo)
+        elseif totalAmmo <= 0 then
             return false
         end
     end
 end
 
-function WeaponService:Reload(player)
-    if table.find(self.hasReloaded, player) or table.find(self.reloading, player) then
+function WeaponService:Reload(player, equipped, totalAmmo, maxAmmo)
+    if table.find(self.reloading, player) then
         return false
     end
 
@@ -165,15 +191,18 @@ function WeaponService:Reload(player)
         AudioService:PlaySoundEffect(plr, "Reload", player)
     end
 
+    local ammo = totalAmmo < maxAmmo and totalAmmo or maxAmmo
+
     task.delay(RELOAD_TIME, function()
-        table.insert(self.hasReloaded, player)
+        equipped:SetAttribute("CurrentAmmo", ammo)
+        -- table.insert(self.hasReloaded, player)
         table.remove(self.reloading, table.find(self.reloading, player))
     end)
 
     return true
 end
 
-function WeaponService:RegisterBulletForInvolved(player, uniqueKey, attackingUserId, bodyPart, zombieKey)
+function WeaponService:RegisterBulletForInvolved(player, uniqueKey, attackingUserId, bodyPart, npcKey, npcType)
     local playerAttacking = Players:GetPlayerByUserId(attackingUserId)
     if player ~= playerAttacking then
         return
@@ -207,7 +236,13 @@ function WeaponService:RegisterBulletForInvolved(player, uniqueKey, attackingUse
 
     -- local registrationsLength = _getLengthOfRegistrations(self.BulletRegistrations[playerAttacking][uniqueKey])
     -- if registrationsLength >= 0.5 * #Players:GetPlayers() then
-        NpcService:DealDamage(zombieKey, damage)
+    if npcType == "Npc" then
+        NpcService:DealDamage(npcKey, damage)
+    elseif npcType == "Animal" then
+        AnimalService:DealDamage(npcKey, math.ceil(damage / 3))
+    end
+
+    return true
 
         -- print("Dealing damage to zombie!")
     -- end
@@ -217,8 +252,8 @@ function WeaponService.Client:Attack(player, originPosition, directionVector)
     return self.Server:Attack(player, originPosition, directionVector)
 end
 
-function WeaponService.Client:RegisterBulletForInvolved(player, uniqueKey, attackingUserId, bodyPart, zombieKey)
-    return self.Server:RegisterBulletForInvolved(player, uniqueKey, attackingUserId, bodyPart, zombieKey)
+function WeaponService.Client:RegisterBulletForInvolved(player, uniqueKey, attackingUserId, bodyPart, npcKey, npcType)
+    return self.Server:RegisterBulletForInvolved(player, uniqueKey, attackingUserId, bodyPart, npcKey, npcType)
 end
 
 function WeaponService.Client:Reload(player)

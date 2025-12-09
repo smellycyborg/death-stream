@@ -28,15 +28,8 @@ local AudioService = Knit.CreateService({
 })
 
 function AudioService:KnitInit()
-    local function _setRandomSong()
-        self.PlayingSong = true
 
-        local musicList = Music:GetChildren()
-        local randomSongIndex = math.random(1, #musicList)
-        local randomSong = musicList[randomSongIndex]
-
-        self.CurrentSong = randomSong
-
+    local function _playSongForPlayer()
         for _, player in Players:GetPlayers() do
             task.spawn(function()
                 if not Sift.Array.find(self.PlayersMutedMusic, player) then
@@ -44,6 +37,19 @@ function AudioService:KnitInit()
                 end
             end)
         end
+    end
+
+    self._setSong = function(name)
+        local song = Music:FindFirstChild(name)
+        if not song then
+            error("That song does not exist.")
+        end
+
+        self.CurrentSong = song
+        self.TimePlaying = 0
+        self.PlayingSong = true
+
+        _playSongForPlayer()
     end
 
     local function playerAdded(player)
@@ -58,18 +64,24 @@ function AudioService:KnitInit()
     end
 
     local function onHeartbeat(step)
-        if not self.CurrentSong and not self.PlayingSong then
-            _setRandomSong()
+        if not self.CurrentSong then
+            self._setSong("Intro")
         end
 
         if self.PlayingSong then
             self.TimePlaying += step
 
             if self.TimePlaying >= self.CurrentSong.TimeLength then
-                self.TimePlaying = 0
+                if self.CurrentSong.Name == "StartedBoat" then
+                    self._setSong("Default")
+                end
+            end
 
-                self.CurrentSong = nil
-                self.PlayingSong = false
+            if self.TimePlaying >= self.CurrentSong.TimeLength then
+                -- self.TimePlaying = 0
+
+                -- self.CurrentSong = nil
+                -- self.PlayingSong = false
             end
         end
     end
@@ -84,6 +96,24 @@ end
 
 function AudioService:KnitStart()
 
+end
+
+function AudioService:SetCurrentSong(name)
+    self._setSong(name)
+end
+
+function AudioService:ResumeMusic()
+    if self.CurrentSong then
+        for _, player in Players:GetPlayers() do
+            self.Client.PlaySong:Fire(player, self.CurrentSong.Name, self.TimePlaying)
+        end
+    end
+end
+
+function AudioService:StopMusic()
+    for _, player in Players:GetPlayers() do
+        self.Client.StopMusic:Fire(player)
+    end
 end
 
 function AudioService:MuteMusic(player)
@@ -123,6 +153,10 @@ function AudioService:MuteWeather(player)
     return Sift.Array.find(self.PlayersMutedWeather, player) ~= nil
 end
 
+function AudioService:PlayMusicForAll(songName)
+    self.Client.PlaySong:FireAll(songName)
+end
+
 function AudioService:PlaySoundEffectForPlayer(player, soundName)
     self.Client.PlaySoundEffectOnClient:Fire(player, soundName)
 end
@@ -148,6 +182,16 @@ function AudioService:PlaySoundEffect(player, soundName, otherPlayer)
         task.spawn(function()
             if not Sift.Array.find(self.PlayersMutedPlayers, plr) then
                 self.Client.PlaySoundEffectOnClient:Fire(plr, soundName, rootPart)
+            end
+        end)
+    end
+end
+
+function AudioService:PlaySoundEffectForAll(soundName, part)
+    for _, plr in Players:GetPlayers() do
+        task.spawn(function()
+            if not Sift.Array.find(self.PlayersMutedPlayers, plr) then
+                self.Client.PlaySoundEffectOnClient:Fire(plr, soundName, part)
             end
         end)
     end

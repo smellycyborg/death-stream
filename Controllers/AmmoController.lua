@@ -30,13 +30,13 @@ function AmmoController:KnitInit()
         character.ChildAdded:Connect(function(child)
             if child.Name == "SawedOffShotgun" or child.Name == "HandRifle" then
                 self.equipped = child.Name
-                self.updateHandle(self.ammoPerKey, self.equipped)
+                -- self.updateHandle(self.ammoPerKey, self.equipped)
             end
         end)
         character.ChildRemoved:Connect(function(child)
             if child.Name == "SawedOffShotgun" or child.Name == "HandRifle" then
                 self.equipped = nil
-                self.updateHandle(self.ammoPerKey, self.equipped)
+                -- self.updateHandle(self.ammoPerKey, self.equipped)
             end
         end)
     end
@@ -74,11 +74,12 @@ function AmmoController:KnitInit()
 
         return Roact.createElement("ScreenGui", {
             ResetOnSpawn = false,
+            Enabled = false,
         }, {
             AmmoPerEquiopped = Roact.createElement(AmmoAmount, {
                 [RoactTemplate.Root] = {
                     Enabled = equipped ~= nil,
-                    Adornee = weapon,
+                    Adornee = nil,
                 },
                 AmmoLabel = {
                     Text = amount
@@ -89,17 +90,17 @@ function AmmoController:KnitInit()
 
     local Ammo = RoactHooks.new(Roact)(ammoGui)
 
-    local handle = Roact.mount(Roact.createElement(Ammo, {
-        ammoPerKey = {},
-        equipped = nil,
-    }), playerGui, "Ammo")
+    -- local handle = Roact.mount(Roact.createElement(Ammo, {
+    --     ammoPerKey = {},
+    --     equipped = nil,
+    -- }), playerGui, "Ammo")
 
-    self.updateHandle = function(ammoPerKey, equipped)
-        Roact.update(handle, Roact.createElement(Ammo, {
-            ammoPerKey = ammoPerKey,
-            equipped  = equipped,
-        }), playerGui, "Ammo")
-    end
+    -- self.updateHandle = function(ammoPerKey, equipped)
+    --     Roact.update(handle, Roact.createElement(Ammo, {
+    --         ammoPerKey = ammoPerKey,
+    --         equipped  = equipped,
+    --     }), playerGui, "Ammo")
+    -- end
 end
 
 function AmmoController:KnitStart()
@@ -107,7 +108,7 @@ function AmmoController:KnitStart()
 
     AmmoService.UpdateAmmo:Connect(function(ammo)
         self.ammoPerKey = ammo
-        self.updateHandle(self.ammoPerKey, self.equipped)
+        -- self.updateHandle(self.ammoPerKey, self.equipped)
     end)
 end
 

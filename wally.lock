@@ -15,7 +15,7 @@ dependencies = []
 [[package]]
 name = "chave/death-stream"
 version = "0.1.0"
-dependencies = [["comm", "sleitnick/comm@0.3.2"], ["knit", "sleitnick/knit@1.7.0"], ["profileservice", "4x8matrix/profile-service-fork@1.0.0"], ["promise", "evaera/promise@4.0.0"], ["roact", "roblox/roact@1.4.4"], ["roact-hooks", "kampfkarren/roact-hooks@0.5.1"], ["roact-spring", "chriscerie/roact-spring@2.0.0"], ["roact-template", "corecii/roact-template@0.2.1"], ["sift", "csqrl/sift@0.0.8"], ["signal", "sleitnick/signal@2.0.3"], ["topbarplus", "aspecky/topbarplus@2.9.3"], ["zoneplus", "mattschrubb/zoneplus@3.2.0"]]
+dependencies = [["comm", "sleitnick/comm@0.3.2"], ["fastcast", "solarhorizon/fastcast@13.2.1"], ["knit", "sleitnick/knit@1.7.0"], ["profileservice", "4x8matrix/profile-service-fork@1.0.0"], ["promise", "evaera/promise@4.0.0"], ["roact", "roblox/roact@1.4.4"], ["roact-hooks", "kampfkarren/roact-hooks@0.5.1"], ["roact-spring", "chriscerie/roact-spring@2.0.0"], ["roact-template", "corecii/roact-template@0.2.1"], ["sift", "csqrl/sift@0.0.8"], ["signal", "sleitnick/signal@2.0.3"], ["topbarplus", "aspecky/topbarplus@2.9.3"], ["zoneplus", "mattschrubb/zoneplus@3.2.0"]]
 
 [[package]]
 name = "chriscerie/roact-spring"
@@ -90,4 +90,9 @@ dependencies = []
 [[package]]
 name = "sleitnick/signal"
 version = "2.0.3"
+dependencies = []
+
+[[package]]
+name = "solarhorizon/fastcast"
+version = "13.2.1"
 dependencies = []

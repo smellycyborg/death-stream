@@ -15,10 +15,12 @@ local RunService = game:GetService("RunService")
 
 local Packages = ReplicatedStorage:WaitForChild("Packages")
 local Config = ReplicatedStorage:WaitForChild("Config")
+local Classes = ReplicatedStorage:WaitForChild("Classes")
 local Billboards = ReplicatedStorage:WaitForChild("Billboards")
 local Functions = ReplicatedStorage:WaitForChild("Functions")
 local WorldItems = ReplicatedStorage:WaitForChild("WorldItems")
 local Npcs = ReplicatedStorage:WaitForChild("Npc")
+local Animals = ReplicatedStorage:WaitForChild("Animals")
 
 local Knit = require(Packages:WaitForChild("knit"))
 local Signal = require(Packages:WaitForChild("signal"))
@@ -27,6 +29,9 @@ local RoactHooks = require(Packages:WaitForChild("roact-hooks"))
 local RoactTemplate = require(Packages:WaitForChild("roact-template"))
 local Items = require(Config:WaitForChild("Items"))
 local _getClosestObject = require(Functions:WaitForChild("GetClosestObject"))
+local Ragdoll = require(Classes:WaitForChild("Ragdoll"))
+local Rarity = require(Config:WaitForChild("Rarity"))
+local WorldItemsConfig = require(Config:WaitForChild("WorldItemsConfig"))
 
 local Bag = RoactTemplate.fromInstance(Roact, Billboards:WaitForChild("Bag"))
 local WorldItem = RoactTemplate.fromInstance(Roact, Billboards:WaitForChild("WorldItem"))
@@ -51,61 +56,13 @@ local BagController = Knit.CreateController({
 
     hasBag = false,
     nearHatch = false,
-    buttonProcessing = false,
-
-    buttons = {},
 })
 
 function BagController:KnitInit()
     local AudioController = Knit.GetController("AudioController")
+    local MobileController = Knit.GetController("MobileController")
 
     local playerGui = player:WaitForChild("PlayerGui")
-
-    self._createMobileButton = function(action, title)
-        if self.buttonProcessing then
-            repeat
-                task.wait()
-            until not self.buttonProcessing
-        end
-
-        self.buttonProcessing = true
-
-        if not table.find(self.buttons, action) then
-            table.insert(self.buttons, action)
-        end
-
-        local TouchGui = playerGui:FindFirstChild("TouchGui")
-        if not TouchGui then
-            table.clear(self.buttons)
-            self.buttonProcessing = false
-            return
-        end
-        local TouchControlFrame = TouchGui:WaitForChild("TouchControlFrame")
-        local JumpButton = TouchControlFrame:WaitForChild("JumpButton")
-
-        local absSizeX, absSizeY = JumpButton.AbsoluteSize.X, JumpButton.AbsoluteSize.Y
-        local absPositionX, absPositionY = JumpButton.AbsolutePosition.X, JumpButton.AbsolutePosition.Y
-
-        if #self.buttons > 0 then
-            local spacing = absSizeY * 1.7  -- Adjust spacing as needed
-            local startOffset = -200  -- Base position
-            local totalHeight = (#self.buttons - 1) * spacing  -- Total height occupied by all buttons
-            local baseY = startOffset - (totalHeight / 2)  -- Center the buttons
-
-            ContextActionService:SetImage(action, "rbxassetid://5713982324")
-            ContextActionService:SetTitle(action, title)
-            ContextActionService:SetPosition(action, UDim2.new(1, -75, 1, baseY + (totalHeight / #self.buttons) * (#self.buttons - 1)))
-        end
-
-        local button = ContextActionService:GetButton(action)
-        if button then
-            button.Size = UDim2.new(0, absSizeX * 0.6, 0, absSizeY * 0.6)
-        end
-
-        task.wait(0.25)
-        
-        self.buttonProcessing = false
-    end
 
     task.spawn(function()
         itemHighlight = Instance.new("Highlight")
@@ -118,10 +75,19 @@ function BagController:KnitInit()
 
     local function storeItem(actionName, inputState, inputObject)
         if self.objectHolding ~= nil then
+            warn("object holding is not nil so cannot store item.")
+            return
+        end
+
+        local bagAmount = player:FindFirstChild("Bag") and player:FindFirstChild("Bag").Value or 0
+        local bagCapacity = player:FindFirstChild("BagCapacity") and player:FindFirstChild("BagCapacity").Value or 10
+
+        if bagAmount >= bagCapacity then
             return
         end
         
-        if inputState == Enum.UserInputState.End and self.selected then
+        if inputState == Enum.UserInputState.End and self.selected and not self.processingStore then
+            self.processingStore = true
             local key = self.selected:GetAttribute("Key")
             
             BagService:AddItem(self.selected.Name, key):andThen(function(success)
@@ -130,19 +96,126 @@ function BagController:KnitInit()
                     if self.selected then
                         self.selected:Destroy()
                     end
+
+                    self.processingStore = false
                 end
             end)
         end
     end
 
-
-
     local function removeItem(actionName, inputState, inputObject)
         if inputState == Enum.UserInputState.End and not self.selected then
-            BagService:RemoveItem():andThen(function(success)
+            local bagAmount = player:FindFirstChild("Bag") and player:FindFirstChild("Bag").Value or 0
+            if bagAmount <= 0 then
+                return
+            end
+            
+            BagService:RemoveItem():andThen(function(success, bagCapacity)
                 if success then
                     AudioController.Signals.PlaySoundFromClient:Fire("Drop", player.Character:FindFirstChild("HumanoidRootPart"))
+
+                    if bagCapacity <= 0 then
+                        ContextActionService:UnbindAction("RemoveItem")
+                    end
                 end
+            end)
+        end
+    end
+
+    local function pickUpItem(actionName, inputState, inputObject)
+        if self.processingHold then
+            return
+        end
+
+        if inputState == Enum.UserInputState.Begin and self.selected and not self.objectHolding then
+            self.processingHold = true
+
+            local name = self.selected.Name
+            local key = self.selected:GetAttribute("Key")
+
+            BagService:HoldItem(self.selected, name, HOLD, key):andThen(function(success)
+                if success then
+                    ContextActionService:UnbindAction("StoreItem")
+                    ContextActionService:UnbindAction("RemoveItem")
+                    -- ContextActionService:UnbindAction("PickUp")
+                    -- ContextActionService:BindAction(
+                    --     "PickUp",
+                    --     pickUpItem,
+                    --     true,
+                    --     Enum.KeyCode.ButtonA,
+                    --     Enum.UserInputType.MouseButton1
+                    -- )
+                    -- MobileController:AddMobileButton("PickUp", "Unhold")
+
+                    if self.selected then
+                        self.selected:Destroy()
+                    end
+
+
+                    if name == "Zombie" or name == "Indian" or name == "EvilGirl" then
+                        self.objectHolding = Npcs:FindFirstChild(name):Clone()
+                    elseif name == "EvilMonkey" then
+                        self.objectHolding = Animals:FindFirstChild(name):Clone()
+                    else
+                        self.objectHolding = WorldItems:FindFirstChild(name):Clone()
+                    end
+
+                    if self.objectHolding:GetAttribute("Zombie") or self.objectHolding:GetAttribute("Indian") or self.objectHolding:GetAttribute("Monkey") then
+                        self.objectHolding:SetAttribute("PickUp", true)
+                    end
+
+                    self.objectHolding:SetAttribute("Key", key)
+
+                    if self.objectHolding:IsA("Model") then
+                        for _, instance in self.objectHolding:GetDescendants() do
+                            if instance:IsA("MeshPart") or instance:IsA("Part") then
+                                if self.objectHolding.Name == "Zombie" and instance.Name ~= "Torso" or self.objectHolding.Name == "Indian" and instance.Name ~= "Torso"
+                                or self.objectHolding.Name == "EvilMonkey" and instance.Name ~= "Torso" or self.objectHolding.Name == "EvilGirl" and instance.Name ~= "Torso" then
+                                    continue
+                                end
+
+                                instance.Anchored = true
+                            end
+                        end
+                    else
+                        self.objectHolding.Anchored = true
+                    end
+
+                    if self.objectHolding.Name == "Zombie" or self.objectHolding.Name == "Indian" or self.objectHolding.Name == "EvilMonkey" or self.objectHolding.Name == "EvilGirl" then
+                        Ragdoll.RagdollCharacter(self.objectHolding)
+                        self.objectHolding.Torso.Anchored = true
+                        self.objectHolding.PrimaryPart.Anchored = true
+                    end
+
+                    self.objectHolding.Parent = workspace
+
+                    itemHighlight.Adornee = self.objectHolding
+                    if WorldItemsConfig[self.objectHolding.Name] then
+                        itemHighlight.OutlineColor = Rarity[WorldItemsConfig[self.objectHolding.Name].rarity]
+                    else
+                        itemHighlight.OutlineColor = Color3.new(255, 255, 255)
+                    end
+
+                    -- warn("BagService:HoldItem() -> Player should be carrying world item.", self.objectHolding)
+                else
+                    warn("Hold was unsuccessful, something fud up.")
+                end
+
+                self.processingHold = false
+            end)
+        elseif inputState == Enum.UserInputState.End and self.objectHolding then
+            -- warn("Supposed to be dropping monkey..")
+            self.processingHold = true
+            local name = self.objectHolding.Name
+
+            BagService:HoldItem(self.selected, name, LET_GO, self.objectHolding:GetAttribute("Key")):andThen(function(success)
+                if success then
+                    -- warn("BagService:HoldItem() -> Player should have dropped item.")
+                else
+                    -- warn("BagService:HoldItem() -> Could not drop item for whatever reason..")
+                end
+
+                self.processingHold = false
             end)
         end
     end
@@ -166,7 +239,7 @@ function BagController:KnitInit()
                         Enum.KeyCode.ButtonR2,
                         Enum.KeyCode.F
                     )
-                    self._createMobileButton("StoreItem", "Store")
+                    MobileController:AddMobileButton("StoreItem", "Store")
                 elseif not self.objectHolding then
                     local bagAmount = player:FindFirstChild("Bag") and player:FindFirstChild("Bag").Value or 0
                     ContextActionService:BindAction(
@@ -176,8 +249,24 @@ function BagController:KnitInit()
                         Enum.KeyCode.ButtonR2,
                         Enum.KeyCode.F
                     )
-                    self._createMobileButton("RemoveItem", "Drop")
+                    MobileController:AddMobileButton("RemoveItem", "Drop")
                 end
+
+            -- if we are holding something and we try equipping something that is not our bag
+            -- then get rid of the object we are holding
+            elseif self.objectHolding then
+                self.processingHold = true
+                local name = self.objectHolding.Name
+    
+                BagService:HoldItem(self.selected, name, LET_GO, self.objectHolding:GetAttribute("Key")):andThen(function(success)
+                    if success then
+                        -- warn("BagService:HoldItem() -> Player should have dropped item.")
+                    else
+                        -- warn("BagService:HoldItem() -> Could not drop item for whatever reason..")
+                    end
+    
+                    self.processingHold = false
+                end)
             end
 
             self.updateHandle(self.hasBag, self.selected, self.objectHolding, self.hatchObject, self.nearHatch, self.hasTool)
@@ -189,6 +278,16 @@ function BagController:KnitInit()
         character.ChildRemoved:Connect(function(child)
             if child:IsA("Tool") then
                 self.hasTool = false
+
+                ContextActionService:BindAction(
+                    "PickUp",
+                    pickUpItem,
+                    true,
+                    Enum.KeyCode.ButtonA,
+                    Enum.UserInputType.MouseButton1
+                )
+
+                MobileController:AddMobileButton("PickUp", "Hold")
             end
 
             if child.Name == "Bag" then
@@ -232,6 +331,11 @@ function BagController:KnitInit()
         local nearHatch = props.nearHatch
         local hasTool = props.hasTool
 
+        local displayName = ""
+        if selected ~= nil then
+            displayName = selected:GetAttribute("DisplayName") or ""
+        end
+
         local bags = {}
         for _, plr in Players:GetPlayers() do
             local char = plr.Character
@@ -255,6 +359,18 @@ function BagController:KnitInit()
             })
         end
 
+        local selectedAdornee = selected
+        if self.processingStore or self.processingHold then
+            selectedAdornee = nil
+        elseif selected then
+            if selected.Name == "Zombie" or selected.Name == "Indian" or selected.Name == "EvilMonkey" or selected.Name == "EvilGirl" then
+                selectedAdornee = selected:FindFirstChild("Torso")
+                if not selectedAdornee then
+                    selectedAdornee = nil
+                end
+            end
+        end
+
         return Roact.createElement("ScreenGui", {
             ResetOnSpawn = false,
         }, {
@@ -272,7 +388,12 @@ function BagController:KnitInit()
             ClosestObject = Roact.createElement(WorldItem, {
                 [RoactTemplate.Root] = {
                     Enabled = selected ~= nil and objectHolding == nil,
-                    Adornee = selected,
+                    Adornee = selectedAdornee,
+                },
+
+                NameLabel = {
+                    Text = "[" .. displayName .. "]",
+                    Visible = selected ~= nil,
                 },
 
                 PickUpLabel = {
@@ -310,81 +431,12 @@ function BagController:KnitInit()
         }), playerGui, "Bag")
     end
 
-    local function pickUpItem(actionName, inputState, inputObject)
-        if self.processingHold then
-            return
-        end
-
-        if inputState == Enum.UserInputState.Begin and self.selected and not self.objectHolding then
-            self.processingHold = true
-
-            local name = self.selected.Name
-            local key = self.selected:GetAttribute("Key")
-
-            BagService:HoldItem(self.selected, name, HOLD, key):andThen(function(success)
-                if success then
-                    ContextActionService:UnbindAction("StoreItem")
-                    ContextActionService:UnbindAction("RemoveItem")
-                    if self.selected then
-                        self.selected:Destroy()
-                    end
-
-                    self.objectHolding = name ~= "Zombie" and WorldItems:FindFirstChild(name):Clone() or Npcs:FindFirstChild(name):Clone()
-
-                    if self.objectHolding:GetAttribute("Zombie") then
-                        self.objectHolding:SetAttribute("PickUp", true)
-                    end
-
-                    self.objectHolding:SetAttribute("Key", key)
-
-                    if self.objectHolding:IsA("Model") then
-                        for _, instance in self.objectHolding:GetDescendants() do
-                            if instance:IsA("MeshPart") or instance:IsA("Part") then
-                                instance.Anchored = true
-                            end
-                        end
-                    else
-                        self.objectHolding.Anchored = true
-                    end
-
-                    self.objectHolding.Parent = workspace
-
-                    itemHighlight.Adornee = self.objectHolding
-
-                    -- warn("BagService:HoldItem() -> Player should be carrying world item.")
-                end
-
-                self.processingHold = false
-            end)
-        elseif inputState == Enum.UserInputState.End and self.objectHolding then
-            self.processingHold = true
-            local name = self.objectHolding.Name
-
-            BagService:HoldItem(self.selected, name, LET_GO, self.objectHolding:GetAttribute("Key")):andThen(function(success)
-                if success then
-                    -- warn("BagService:HoldItem() -> Player should have dropped item.")
-                else
-                    -- warn("BagService:HoldItem() -> Could not drop item for whatever reason..")
-                end
-
-                self.processingHold = false
-            end)
-        end
-    end
-
+    local isTasking = false
     RunService.Stepped:Connect(function(timeGoneBy)
-        task.spawn(function()
-            for index, action in self.buttons do
-                local boundInfo = ContextActionService:GetBoundActionInfo(action)
-                if boundInfo and boundInfo.inputTypes == nil then
-                    table.remove(self.buttons, index)
-                end
-            end
-        end)
 
-        if self.processingHold then
-            return
-        end
+        -- if self.processingHold then
+        --     return
+        -- end
         local character = player.Character
         if not character then
             return
@@ -395,7 +447,27 @@ function BagController:KnitInit()
             return
         end
 
-        if self.objectHolding then
+        local boat = workspace:FindFirstChild("Boat")
+        if not boat then
+            return
+        end
+
+        local hatchPrompt = boat:FindFirstChild("HatchPromptPart")
+        if not hatchPrompt then
+            return
+        end
+
+        if isTasking then
+            return
+        end
+
+        isTasking = true
+
+        if not self.objectHolding and self.hasRagdoll then
+            self.hasRagdoll = false
+        end
+
+        if self.objectHolding and not self.processingHold then
             local lookVector = rootPart.CFrame.LookVector
             local newPosition = rootPart.Position + (lookVector * 5)
 
@@ -406,7 +478,7 @@ function BagController:KnitInit()
             end
         end
 
-        local hatchDistance = (rootPart.Position - workspace:FindFirstChild("Boat"):FindFirstChild("HatchPromptPart").Position).Magnitude
+        local hatchDistance = (rootPart.Position - hatchPrompt.Position).Magnitude
         if hatchDistance <= MAX_HATCH_DISTANCE and self.nearHatch == false then
             self.nearHatch = true
 
@@ -454,6 +526,11 @@ function BagController:KnitInit()
             self.selected = closestObject
 
             itemHighlight.Adornee = closestObject
+            if WorldItemsConfig[self.selected.Name] then
+                itemHighlight.OutlineColor = Rarity[WorldItemsConfig[self.selected.Name].rarity]
+            else
+                itemHighlight.OutlineColor = Color3.new(255, 255, 255)
+            end
 
             self.updateHandle(self.hasBag, self.selected, self.objectHolding, self.hatchObject, self.nearHatch, self.hasTool)
 
@@ -465,18 +542,27 @@ function BagController:KnitInit()
                     Enum.KeyCode.ButtonA,
                     Enum.UserInputType.MouseButton1
                 )
-                self._createMobileButton("PickUp", "Hold")
+                local holdString
+                if self.objectHolding then
+                    holdString = "Drop"
+                else
+                    holdString = "Hold"
+                end
+                
+                MobileController:AddMobileButton("PickUp", holdString)
             end
             
+            local bagAmount = player:FindFirstChild("Bag") and player:FindFirstChild("Bag").Value or 0
+            local bagCapacity = player:FindFirstChild("BagCapacity") and player:FindFirstChild("BagCapacity").Value or 10
             if self.hasBag and not self.objectHolding then
                 ContextActionService:BindAction(
                     "StoreItem",
                     storeItem,
-                    true,
+                    bagAmount < bagCapacity,
                     Enum.KeyCode.ButtonR2,
                     Enum.KeyCode.F
                 )
-                self._createMobileButton("StoreItem", "Store")
+                MobileController:AddMobileButton("StoreItem", "Store")
             end
         elseif closestObject == nil and self.selected ~= nil then
             self.selected = nil
@@ -494,11 +580,13 @@ function BagController:KnitInit()
                     Enum.KeyCode.ButtonR2,
                     Enum.KeyCode.F
                 )
-                self._createMobileButton("RemoveItem", "Drop")
+                MobileController:AddMobileButton("RemoveItem", "Drop")
             end
 
             self.updateHandle(self.hasBag, self.selected, self.objectHolding, self.hatchObject, self.nearHatch, self.hasTool)
         end
+
+        isTasking = false
     end)
 
     ContextActionService.LocalToolUnequipped:Connect(function()
@@ -509,7 +597,7 @@ end
 function BagController:KnitStart()
     BagService = Knit.GetService("BagService")
 
-    local function spawnWorldItem(name, userId, uniqueKey, pos)
+    self.spawnWorldItem = function(name, userId, uniqueKey, pos)
         for _, obj in workspace.WorldItems:GetChildren() do
             if obj:GetAttribute("Key") == uniqueKey then
                 obj:Destroy()
@@ -538,15 +626,16 @@ function BagController:KnitStart()
             lookVector = rootPart.CFrame.LookVector
         end
 
-        local clone = name ~= "Zombie" and WorldItems:FindFirstChild(name):Clone() or Npcs:FindFirstChild(name):Clone()
+        local clone
+        if name == "Zombie" or name == "Indian" or name == "EvilGirl" then
+            clone = Npcs:FindFirstChild(name):Clone()
+        elseif name == "EvilMonkey" then
+            clone = Animals:FindFirstChild(name):Clone()
+        else
+            clone = WorldItems:FindFirstChild(name):Clone()
+        end
 
         local newPosition = pos or rootPart.Position + (lookVector * 5)
-
-        if clone:IsA("Model") then
-            clone.PrimaryPart.Position = newPosition
-        else
-            clone.Position = newPosition
-        end
 
         if userId then
             clone:SetAttribute("LastPlayer", plr.UserId)
@@ -557,8 +646,34 @@ function BagController:KnitStart()
         clone:SetAttribute("PickUp", true)
 
         clone.Parent = workspace:FindFirstChild("WorldItems")
+        if clone:IsA("Model") then
+            if name == "Zombie" or name == "Indian" or name == "EvilMonkey" or name == "EvilGirl" then
+                for _, part in clone:GetDescendants() do
+                    if part:IsA("Model") and part.Name == "Bow" then
+                        part:Destroy()
+                    end
 
-        self.objectHolding = nil
+                    if part:IsA("Part") or part:IsA("BasePart") or part:IsA("MeshPart") then
+                        -- if part.Name ~= "HumanoidRootPart" then
+                            part.CanCollide = true
+                        -- end
+
+                        part.Anchored = false
+                    end
+                end
+
+                Ragdoll.RagdollCharacter(clone)
+            end
+
+            clone:MoveTo(newPosition)
+        else
+            clone.Position = newPosition
+        end
+
+        if userId == player.UserId then
+            self.objectHolding = nil
+            self.processingHold = false
+        end
     end
 
     BagService.UpdateBags:Connect(function(uniqueKey)
@@ -571,12 +686,12 @@ function BagController:KnitStart()
         self.updateHandle(self.hasBag, self.selected, self.objectHolding, self.hatchObject, self.nearHatch, self.hasTool)
     end)
 
-    BagService.SpawnWorldItem:Connect(spawnWorldItem)
-    self.Signals.SpawnWorldItemFromClient:Connect(spawnWorldItem)
+    BagService.SpawnWorldItem:Connect(self.spawnWorldItem)
+    self.Signals.SpawnWorldItemFromClient:Connect(self.spawnWorldItem)
 
     BagService.DestroyItem:Connect(function(key)
-        for _, obj in workspace.WorldItems:GetChildren() do
-            if obj:GetAttribute("Key") == key then
+        for _, obj in workspace:GetDescendants() do
+            if self.objectHolding ~= obj and obj:GetAttribute("Key") == key then
                 obj:Destroy()
             end
         end

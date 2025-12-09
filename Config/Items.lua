@@ -1,6 +1,13 @@
 return {
     Weapons = {
         {
+            name = "Gat",
+            displayName = "Best Gat",
+            damage = 16,
+            price = 35,
+            maxAmmo = 7,
+        },
+        {
             name = "SawedOffShotgun",
             displayName = "Sawed Off Shotgun",
             damage = 25,
@@ -18,6 +25,12 @@ return {
             name = "Samurai",
             displayName = "Samurai Sword",
             price = 150,
+        },
+        {
+            name = "Tnt",
+            displayName = "TNT",
+            price = 75,
+            damage = 200,
         }
     },
     Ammo = {
@@ -34,10 +47,10 @@ return {
             amount = 12
         },
         {
-            name = "SpecialAmmo",
-            displayName = "Special Ammo",
+            name = "GatAmmo",
+            displayName = "Gat Ammo",
             price = 35,
-            amount = 6
+            amount = 11
         }
     },
     Health = {

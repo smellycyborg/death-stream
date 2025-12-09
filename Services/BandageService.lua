@@ -33,7 +33,7 @@ function BandageService:KnitInit()
 end
 
 function BandageService:KnitStart()
-
+    AudioService = Knit.GetService("AudioService")
 end
 
 function BandageService:AddBandages(player, amount)
@@ -68,6 +68,11 @@ function BandageService:HealPlayer(player)
     end
 
     humanoid.Health += 27
+    AudioService:PlaySoundEffectForPlayer(player, "Bandages")
+end
+
+function BandageService.Client:HealPlayer(player)
+    return self.Server:HealPlayer(player)
 end
 
 return BandageService

@@ -15,7 +15,10 @@ local AudioController = Knit.CreateController({
     Signals = {
         PlaySoundFromClient = Signal.new(),
         DestroySoundFromClient = Signal.new(),
-    }
+        AdjustSoundSpeed = Signal.new(),
+    },
+    
+    sounds = {},
 })
 
 function AudioController:KnitInit()
@@ -33,10 +36,17 @@ function AudioController:KnitStart()
         soundClone.Ended:Connect(function()
             soundClone:Destroy()
         end)
-        soundClone.Parent = rootPart or workspace
 
+        self.sounds[soundName] = soundClone
+
+        soundClone.Parent = rootPart or workspace
         soundClone:Play()
     end
+    AudioController.Signals.AdjustSoundSpeed:Connect(function(soundName, soundSpeed)
+        if self.sounds[soundName] then
+            self.sounds[soundName].PlaybackSpeed = soundSpeed
+        end
+    end)
     AudioController.Signals.PlaySoundFromClient:Connect(function(soundName, rootPart)
         rootPart = rootPart or player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         _playSoundEffect(soundName, rootPart)
@@ -50,10 +60,14 @@ function AudioController:KnitStart()
         if workspace.Boat:FindFirstChild("Boat") then
             workspace.Boat:FindFirstChild("Boat"):Destroy()
         end
+
+        if self.sounds[soundName] then
+            self.sounds[soundName] = nil
+        end
     end)
 
     AudioService.PlaySong:Connect(function(songName, timeLength)
-        local foundSong = workspace:FindFirstChild("Song")
+        local foundSong = ReplicatedStorage:FindFirstChild("Song")
         if foundSong then
             foundSong:Destroy()
         end
@@ -61,8 +75,12 @@ function AudioController:KnitStart()
         local songClone = Music:FindFirstChild(songName):Clone()
         songClone.Name = "Song"
         songClone.Volume = 0.2
-        songClone.TimePosition = timeLength
-        songClone.Parent = workspace
+
+        if timeLength then
+            songClone.TimePosition = timeLength
+        end
+        
+        songClone.Parent = ReplicatedStorage
 
         songClone:Play()
     end)

@@ -1,33 +1,38 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
-local BadgeService = game:GetService("BadgeService")
+local BadgeServiceRoblox = game:GetService("BadgeService")
 
 local Packages = ReplicatedStorage.Packages
 
 local Knit = require(Packages.knit)
 
-local VISITOR_ID = 95040886440907
-local PLAYER_ID = 2732588582309776
+local VISITOR_ID = 1678821768419114
+local PLAYER_ID = 460794639894627
 
 local BadgesService = Knit.CreateService({
 	Name = "BadgesService",
-	Client = {},
+	Client = {
+        UpdateVisitors = Knit.CreateSignal(),
+    },
     TimePerPlayer = {},
+    playersWithVisitor = {},
 })
 
 local function rewardBadge(player, badgeId)
-    local success, hasBadge = pcall(BadgeService.UserHasBadgeAsync, BadgeService, player.UserId, badgeId)
+	local success, hasBadge = pcall(BadgeServiceRoblox.UserHasBadgeAsync, BadgeServiceRoblox, player.UserId, badgeId)
 
     if not success then
         return warn("Error trying to process if a player then badge")
     else
         if not hasBadge then
-            local awarded, errorMessage = pcall(BadgeService.AwardBadge, BadgeService, player.UserId, badgeId)
+			local awarded, errorMessage = pcall(BadgeServiceRoblox.AwardBadge, BadgeServiceRoblox, player.UserId, badgeId)
             if not awarded then
                 warn(errorMessage)
             else
                 print("Successfully gave ", player.Name, " the 'Visitor' badge.")
             end
+        else
+            table.insert(BadgesService.playersWithVisitor, player.UserId)
         end
     end
 end
@@ -43,6 +48,8 @@ function BadgesService:KnitInit()
 		player.CharacterAppearanceLoaded:Connect(characterAppearanceLoaded)
 
         self.TimePerPlayer[player] = tick()
+
+        self.Client.UpdateVisitors:Fire(player, self.playersWithVisitor)
 	end
 
     local function playerRemoving(player)

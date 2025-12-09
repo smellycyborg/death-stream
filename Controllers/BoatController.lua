@@ -8,6 +8,7 @@ local Packages = ReplicatedStorage:WaitForChild("Packages")
 local Surfaces = ReplicatedStorage:WaitForChild("Surfaces")
 
 local Knit = require(Packages:WaitForChild("knit"))
+local Promise = require(Packages:WaitForChild("promise"))
 local Roact = require(Packages:WaitForChild("roact"))
 local RoactHooks = require(Packages:WaitForChild("roact-hooks"))
 local RoactTemplate = require(Packages:WaitForChild("roact-template"))
@@ -26,6 +27,7 @@ local BoatController = Knit.CreateController({
     timeElapsed = 0,
     speed = 0,
     fuel = 1,
+    distanceTraveled = 0,
 
     isPilot = false,
     isTasking = false,
@@ -36,6 +38,7 @@ local BoatController = Knit.CreateController({
 
     rotation = {},
     fuelToAdd = {},
+    fuelCache = {},
 })
 
 function BoatController:KnitInit()
@@ -59,28 +62,70 @@ function BoatController:KnitInit()
         [Enum.KeyCode.W] = "Forward",
     }
 
-    local Boat = workspace:WaitForChild("Boat")
-    local HatchPromptPart = Boat:WaitForChild("HatchPromptPart")
+    Boat = workspace:WaitForChild("Boat")
+    HatchPromptPart = Boat:WaitForChild("HatchPromptPart")
     HatchPromptPart.Transparency = 1
-    local BoatControlPart = Boat:WaitForChild("BoatControlPart")
-    local PilotPart = Boat:WaitForChild("PilotPart")
+    BoatControlPart = Boat:WaitForChild("BoatControlPart")
+    PilotPart = Boat:WaitForChild("PilotPart")
     PilotPart.Transparency = 1
     AnchorPart = Boat:WaitForChild("Anchor")
     AnchorPart.Transparency = 1
     FuelPart = Boat:WaitForChild("FuelPart")
     FuelPart.Transparency = 1
-    local ForwardPart = Boat:WaitForChild("ForwardPart")
+    ForwardPart = Boat:WaitForChild("ForwardPart")
     ForwardPart.Transparency = 1
-    local BoatHandle = Boat:WaitForChild("Handle")
+    BoatHandle = Boat:WaitForChild("Handle")
     BoatHandle.Transparency = 1
+
+    Boat:GetAttributeChangedSignal("Distance"):Connect(function()
+        local distance = Boat:GetAttribute("Distance")
+        self.distanceTraveled = distance
+        self.updateHandle(self.hasFuel, self.fuel, self.speed, self.distanceTraveled)
+    end)
+
+    FuelPart.Touched:Connect(function(otherPart)
+        if table.find(self.fuelCache, otherPart:GetAttribute("Key")) or otherPart.Parent and table.find(self.fuelCache, otherPart.Parent:GetAttribute("Key")) then
+            return
+        end
+        if table.find(self.fuelToAdd, otherPart) or table.find(self.fuelToAdd, otherPart.Parent) then
+            return
+        end
+        if not otherPart or not otherPart.Parent or not otherPart:GetAttribute("FuelReady") and not otherPart.Parent:GetAttribute("FuelReady") then
+            return
+        end
+
+        local part
+        if otherPart:GetAttribute("Fuel") then
+            part = otherPart
+        elseif otherPart.Parent:GetAttribute("Fuel") then
+            part = otherPart.Parent
+        end
+        table.insert(self.fuelToAdd, part)
+
+        local function getFuel()
+            return Promise.new(function(resolve, reject)
+                if part:GetAttribute("Fuel") and part:GetAttribute("Key") then
+                    resolve(part:GetAttribute("Fuel"), part:GetAttribute("Key"))
+                else
+                    reject("Did not find fuel.")
+                end
+            end)
+        end
+
+        getFuel():andThen(function(fuel, key)
+            table.insert(self.fuelCache, key)
+            
+            BoatService:RegisterFuel(part, fuel, key):andThen(function(success)
+                part:Destroy()
+            end)
+        end):catch(warn)
+    end)
 
     for _, part in Boat:GetDescendants() do
         if part.Name == "Hitbox" or part.Name == "CenterHitbox" then
             part.Transparency = 1
         end
     end
-
-    Boat.Parent = workspace
 
     local boatPart = Instance.new("Part")
     boatPart.CanCollide = false
@@ -110,29 +155,6 @@ function BoatController:KnitInit()
     
         return "Idle"
     end
-
-    FuelPart.Touched:Connect(function(otherPart)
-        if table.find(self.fuelToAdd, otherPart) or table.find(self.fuelToAdd, otherPart.Parent) then
-            return
-        end
-        if not otherPart:GetAttribute("FuelReady") and not otherPart.Parent:GetAttribute("FuelReady") then
-            return
-        end
-
-        local part
-        if otherPart:GetAttribute("Fuel") then
-            part = otherPart
-        elseif otherPart.Parent:GetAttribute("Fuel") then
-            part = otherPart.Parent
-        end
-        table.insert(self.fuelToAdd, part)
-
-        local fuel = part:GetAttribute("Fuel")
-
-        BoatService:RegisterFuel(part, fuel):andThen(function(success)
-            part:Destroy()
-        end)
-    end)
 
     local function updateMovement(role)
         if role == "BOAT" then
@@ -245,6 +267,7 @@ function BoatController:KnitInit()
         local hasFuel = props.hasFuel
         local fuel = props.fuel or 0
         local speed = props.speed or 0
+        local distanceTraveled = props.distance
 
         return Roact.createElement("ScreenGui", {
             ResetOnSpawn = false,
@@ -266,6 +289,9 @@ function BoatController:KnitInit()
                 },
                 SpeedLabel = {
                     Text = "Speed:" .. speed,
+                },
+                DistanceLabel = {
+                    Text = "Distance: " .. distanceTraveled .. "m"
                 }
             })
         })
@@ -277,13 +303,15 @@ function BoatController:KnitInit()
             hasFuuel = false,
             fuel = 0,
             speed = 0,
+            distance = 0,
     }), playerGui, "BoatControl")
 
-    self.updateHandle = function(hasFuel, fuel, speed)
+    self.updateHandle = function(hasFuel, fuel, speed, distance)
         Roact.update(handle, Roact.createElement(BoatControl, {
             hasFuel = hasFuel,
             fuel = fuel,
             speed = speed,
+            distance = distance,
         }), playerGui, "BoatControl")
     end
 
@@ -317,40 +345,49 @@ function BoatController:KnitInit()
             self.timeElapsed = 0
 
             local parts = workspace:GetPartsInPart(PilotPart)
-
-            for _, part in parts do
-                if part.Parent == player.Character then
-                    BoatService:AssignPilot():andThen(function(success)
-                        -- print(success)
-                    end)
+            if not self.isPilot then
+                for _, part in parts do
+                    if part.Parent == player.Character then
+                        BoatService:AssignPilot():andThen(function(success)
+                            -- print("Assign pilot:  ", success)
+                        end)
+                    end
                 end
             end
         end
 
-        if not self.boatPosition then
-            self.boatPosition = Boat:FindFirstChild("Handle").Position
-        elseif self.boatPosition ~= Boat:FindFirstChild("Handle").Position then
-            local distance = (Boat:FindFirstChild("Handle").Position - self.boatPosition).Magnitude
-            local currentSpeed = distance / step
+        local boatHandle = Boat and Boat:FindFirstChild("Handle")
+        if not boatHandle then
+            return
+        end
 
-            if math.abs(currentSpeed - self.speed) > 1.5 then
-                self.speed = math.ceil(currentSpeed)
-                if self.speed > 50 then
-                    self.speed = 50
+        if not self.boatPosition then
+            self.boatPosition = boatHandle.Position
+        elseif self.boatPosition ~= boatHandle.Position then
+            -- local distance = (Boat:FindFirstChild("Handle").Position - self.boatPosition).Magnitude
+            -- local currentSpeed = distance / step
+
+            if Boat:GetAttribute("Speed") and Boat:GetAttribute("Speed") > 0 then
+                local function getSoundSpeed(boatSpeed)
+                    return 0.5 + (boatSpeed / 45) * (1.5 - 0.5)
                 end
 
                 if not soundPlaying and canPlaySound then
                     soundPlaying = true
-                    AudioController.Signals.PlaySoundFromClient:Fire("Boat", workspace.Boat)
+                    AudioController.Signals.PlaySoundFromClient:Fire("Boat", workspace.Boat)      
+                elseif soundPlaying then
+                    local soundSpeed = getSoundSpeed(self.speed)
+                    AudioController.Signals.AdjustSoundSpeed:Fire("Boat", soundSpeed)
                 end
-                self.speed = math.ceil(self.speed)
-                self.updateHandle(self.hasFuel, self.fuel, self.speed)
+
+                self.speed = math.ceil(Boat:GetAttribute("Speed"))
+                self.updateHandle(self.hasFuel, self.fuel, self.speed, self.distanceTraveled)
             end
 
             self.boatPosition = Boat:FindFirstChild("Handle").Position
         elseif self.boatPosition == Boat:FindFirstChild("Handle").Position then
             self.speed = 0
-            self.updateHandle(self.hasFuel, self.fuel, self.speed)
+            self.updateHandle(self.hasFuel, self.fuel, self.speed, self.distanceTraveled)
             
             if soundPlaying then
                 soundPlaying = false
@@ -367,7 +404,7 @@ function BoatController:KnitInit()
                 -- print("MoveBoat:  ", success)
             end)
             BoatService:AssignPilot(CANCEL):andThen(function(success)
-                -- print(success)
+                -- print("Supposed to be canceling pilot.. ", success)
             end)
         else
             if not player.Character and not player.Character:FindFirstChild("HumanoidRootPart") then
@@ -445,10 +482,30 @@ function BoatController:KnitInit()
         elseif input.UserInputType == Enum.UserInputType.Gamepad1 then
             if input.KeyCode == Enum.KeyCode.Thumbstick1 then
                 if self.isPilot then
+                    local inverseCFrame = AnchorPart.CFrame:Inverse()
+                    local lookDirection = inverseCFrame.RightVector
+
                     thumbstickDirection = Vector3.new(input.Position.X, 0, -input.Position.Y) -- Convert to world direction
+
+                    if thumbstickDirection.Magnitude > 0.2 then
+                        thumbstickDirection = lookDirection
+                    elseif thumbstickDirection.Magnitude < 0.2 then
+                        thumbstickDirection = Vector3.zero
+                    end
+
                     updateMovement("BOAT")
                 else
+                    local inverseCFrame = AnchorPart.CFrame:Inverse()
+                    local lookDirection = inverseCFrame.RightVector
+                    
                     thumbstickDirection = Vector3.new(input.Position.X, 0, -input.Position.Y) -- Convert to world direction
+
+                    if thumbstickDirection.Magnitude > 0.2 then
+                        thumbstickDirection = lookDirection
+                    elseif thumbstickDirection.Magnitude < 0.2 then
+                        thumbstickDirection = Vector3.zero
+                    end
+
                     updateMovement("CHARACTER")
                 end
             end
@@ -490,6 +547,8 @@ function BoatController:KnitStart()
 
             self.isPilot = true
         end
+
+        -- print("Set the pilot varialbe from server...")
     end)
 
     BoatService.UpdateBoatPosition:Connect(function(moveVector, rotation, cFrame)
@@ -500,7 +559,7 @@ function BoatController:KnitStart()
         self.fuel = fuel
         self.hasFuel = self.fuel > 0
 
-        self.updateHandle(self.hasFuel, self.fuel, self.speed)
+        self.updateHandle(self.hasFuel, self.fuel, self.speed, self.distanceTraveled)
 
         -- print(self.hasFuel, self.fuel)
     end)

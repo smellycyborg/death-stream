@@ -21,61 +21,44 @@ local BanjoController = Knit.CreateController({
     Name = "BanjoController",
 
     buttonProcessing = false,
+    canActivate = true,
 
     buttons = {},
 })
 
 function BanjoController:KnitInit()
-    local playerGui = player:WaitForChild("PlayerGui")
-    self._createMobileButton = function(action, title)
-        if self.buttonProcessing then
-            repeat
-                task.wait()
-            until not self.buttonProcessing
-        end
+    MobileController = Knit.GetController("MobileController")
 
-        self.buttonProcessing = true
+    playerGui = player:WaitForChild("PlayerGui")
 
-        if not table.find(self.buttons, action) then
-            table.insert(self.buttons, action)
-        end
-
-        local TouchGui = playerGui:FindFirstChild("TouchGui")
-        if not TouchGui then
-            table.clear(self.buttons)
-            return
-        end
-        local TouchControlFrame = TouchGui:WaitForChild("TouchControlFrame")
-        local JumpButton = TouchControlFrame:WaitForChild("JumpButton")
-
-        local absSizeX, absSizeY = JumpButton.AbsoluteSize.X, JumpButton.AbsoluteSize.Y
-        local absPositionX, absPositionY = JumpButton.AbsolutePosition.X, JumpButton.AbsolutePosition.Y
-
-        if #self.buttons > 0 then
-            local spacing = absSizeY * 1.7  -- Adjust spacing as needed
-            local startOffset = -200  -- Base position
-            local totalHeight = (#self.buttons - 1) * spacing  -- Total height occupied by all buttons
-            local baseY = startOffset - (totalHeight / 2)  -- Center the buttons
-
-            ContextActionService:SetImage(action, "rbxassetid://5713982324")
-            ContextActionService:SetTitle(action, title)
-            ContextActionService:SetPosition(action, UDim2.new(1, -75, 1, baseY + (totalHeight / #self.buttons) * (#self.buttons - 1)))
-        end
-
-        local button = ContextActionService:GetButton(action)
-        if button then
-            button.Size = UDim2.new(0, absSizeX * 0.6, 0, absSizeY * 0.6)
-        end
-
-        task.wait(0.25)
-        
-        self.buttonProcessing = false
-    end
-
+    local highlight
+    
     local function banjo(actionName, inputState, inputObject)
         if inputState == Enum.UserInputState.Begin then
-            NpcService:ModifyMaxDistance(20, 200):andThen(function(success)
-            
+            NpcService:ModifyMaxDistance(10, 200):andThen(function(success)
+                if success then
+                    self.canActivate = false
+
+                    task.delay(20, function()
+                        self.canActivate = true
+
+                        if player.Character and player.Character:FindFirstChild("Banjo") then
+                            highlight = Instance.new("Highlight")
+                            highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+                            highlight.OutlineTransparency = 0.3
+                            highlight.FillColor = Color3.fromRGB(255, 255, 255)
+                            highlight.FillTransparency = 0.7
+                            highlight.Parent = player.Character:FindFirstChild("Banjo")
+
+                            player.Character:FindFirstChild("Banjo"):FindFirstChild("ParticleEmitter", true).Enabled = true
+                        end
+                    end)
+
+                    if highlight then
+                        highlight:Destroy()
+                        player.Character:FindFirstChild("Banjo"):FindFirstChild("ParticleEmitter", true).Enabled = false
+                    end
+                end
             end)
         end
     end
@@ -83,6 +66,17 @@ function BanjoController:KnitInit()
     local function characterAdded(character)
         character.ChildAdded:Connect(function(child)
             if child.Name == "Banjo" then
+                if self.canActivate then
+                    highlight = Instance.new("Highlight")
+                    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+                    highlight.OutlineTransparency = 0.3
+                    highlight.FillColor = Color3.fromRGB(255, 255, 255)
+                    highlight.FillTransparency = 0.7
+                    highlight.Parent = child
+
+                    player.Character:FindFirstChild("Banjo"):FindFirstChild("ParticleEmitter", true).Enabled = true
+                end
+
                 ContextActionService:BindAction(
                     "Banjo",
                     banjo,
@@ -90,12 +84,14 @@ function BanjoController:KnitInit()
                     Enum.KeyCode.ButtonR2,
                     Enum.UserInputType.MouseButton1
                 )
-                self._createMobileButton("Banjo", "Play")
+                MobileController:AddMobileButton("Banjo", "Play")
+            elseif child.Name ~= "Banjo" and child:IsA("Tool") then
+                ContextActionService:UnbindAction("Banjo")
             end
         end)
         character.ChildRemoved:Connect(function(child)
             if child.Name == "Banjo" then
-                
+                ContextActionService:UnbindAction("Banjo")
             end
         end)
     end

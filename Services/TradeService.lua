@@ -89,10 +89,6 @@ function TradeService:KnitStart()
 end
 
 function TradeService:StartTrade(player, lastPlayerId, uniqueKey, tradeValue)
-    if table.find(self.cache, uniqueKey) then
-        return
-    end
-
     if not self.pending[uniqueKey] then
         self.pending[uniqueKey] = {}
     elseif table.find(self.pending[uniqueKey], player) then
@@ -101,7 +97,7 @@ function TradeService:StartTrade(player, lastPlayerId, uniqueKey, tradeValue)
     
     table.insert(self.pending[uniqueKey], player)
 
-    if #self.pending[uniqueKey] >= 0.5 * #Players:GetChildren() then
+    if #self.pending[uniqueKey] >= 0.5 * #Players:GetChildren() and not table.find(self.cache, uniqueKey) then
         table.insert(self.cache, uniqueKey)
 
         TutorialService:TaskCompleted("GOLD")

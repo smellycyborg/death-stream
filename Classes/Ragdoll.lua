@@ -1,13 +1,19 @@
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local LimbTree = require(script.Parent:WaitForChild("LimbTree"))
+local ForRagdoll = ReplicatedStorage:WaitForChild("ForRagdoll")
+
+for _, inst in ForRagdoll:GetChildren() do
+	inst.Parent = script
+end
 
 local function onUpdateRagdollState(humanoid, state)
 	if state then
 		humanoid:UnequipTools()
 		
 		humanoid:SetStateEnabled(Enum.HumanoidStateType.GettingUp, false)
-		humanoid:ChangeState(Enum.HumanoidStateType.Physics)
+		-- humanoid:ChangeState(Enum.HumanoidStateType.Physics)
     else
 		humanoid:SetStateEnabled(Enum.HumanoidStateType.GettingUp, true)
 		humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
@@ -151,7 +157,7 @@ function Ragdoll.RagdollCharacter(Character : Model)
 			LeftArmJoint:SetAttribute("Ragdoll", true)
 		end
 		
-		HumanoidRootPart.CanCollide = false
+		-- HumanoidRootPart.CanCollide = false
 		
 		for _,v in pairs(Character:GetChildren()) do
 			if v:IsA("BasePart") and v.Name ~= "HumanoidRootPart" and v.Name ~= "LowerTorso" and v.Name ~= "UpperTorso" then
